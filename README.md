@@ -107,6 +107,7 @@ En producción se define con las variables `ALLOWED_HOSTS` y `CORS_ALLOWED_ORIGI
   duplicados cuando alguna es `NULL`. Si es un problema, recrear la restricción con
   `UNIQUE NULLS NOT DISTINCT` (PostgreSQL 15+).
 - Análisis de errores lógicos y su estado: [`docs/ANALISIS_ERRORES_LOGICOS.md`](docs/ANALISIS_ERRORES_LOGICOS.md).
+- Historial de cambios y guía de actualización: [`CHANGELOG.md`](CHANGELOG.md).
 - Si se desea cambiar la zona horaria lo hacemos en `config/settings/base.py`, sección Internacionalización:
   ```python
   LANGUAGE_CODE = 'es-co'

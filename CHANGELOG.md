@@ -1,0 +1,133 @@
+# Registro de cambios
+
+Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
+Las referencias `#N` apuntan a los hallazgos de [`docs/ANALISIS_ERRORES_LOGICOS.md`](docs/ANALISIS_ERRORES_LOGICOS.md).
+
+---
+
+## [Sin publicar] — 2026-12-03
+
+Corrección de los errores lógicos detectados en el análisis del backend.
+Rama: `claude/funny-keller-amvr3e` · PR: [#2](https://github.com/guz2001/nutricion_backend/pull/2)
+
+### ⚠️ Cambios incompatibles: qué hacer al actualizar
+
+| Quién | Qué cambia | Qué hacer |
+|---|---|---|
+| **Frontend** | `?poblacion=niños` y `?poblacion=adultos` ahora incluyen los alimentos `niños_y_adultos` | Nada, salvo que el frontend ya los estuviera sumando aparte: en ese caso saldrían duplicados |
+| **Frontend** | `?poblacion=niños_y_adultos` devuelve niños + adultos + niños_y_adultos | Revisar que sea lo esperado. Se ajusta en `POBLACIONES_EQUIVALENTES` |
+| **Frontend** | Un valor de `poblacion` inválido devuelve `400` con `{"poblacion": [...]}` | Manejar el `400` en vez de esperar un `500` |
+| **Frontend** | `?search=` ya no existe (antes se ignoraba en silencio) | Usar `?q=` |
+| **Frontend** | Los listados vienen ordenados por `nombre` | Quitar ordenamientos manuales si los había |
+| **Frontend / clientes** | `POST`, `PUT`, `PATCH` y `DELETE` responden `403` (anónimo) o `405` (autenticado) | La API es de solo lectura. Los datos se editan en la BD |
+| **Despliegue** | `config.settings.production` exige las variables `ALLOWED_HOSTS` y `CORS_ALLOWED_ORIGINS` | Definirlas en el `.env` o en el servicio. Si faltan, Django no arranca |
+| **Despliegue** | Producción redirige HTTP → HTTPS y marca las cookies como `Secure` | El proxy debe enviar `X-Forwarded-Proto`. Sin HTTPS, poner `SECURE_SSL_REDIRECT=False` |
+| **Despliegue** | `wsgi.py` / `asgi.py` cargan `config.settings.production` por defecto | Nada. Para otro entorno, definir `DJANGO_SETTINGS_MODULE` |
+| **Desarrolladores** | Se requiere **Python ≥ 3.12** | Recrear el venv: `python3.12 -m venv venv && pip install -r requirements.txt` |
+
+---
+
+### Corregido
+
+#### Seguridad e integridad de datos
+- **API de catálogo abierta a escritura anónima** (#1, #10, #11).
+  `apps/alimentos/views.py`: `ModelViewSet` → `ReadOnlyModelViewSet`.
+  `config/settings/base.py`: `DEFAULT_PERMISSION_CLASSES = IsAuthenticatedOrReadOnly`
+  como defensa en profundidad para endpoints futuros.
+  *Antes:* un `PATCH` anónimo cambiaba las kcal y un `DELETE` borraba alimentos.
+  *Ahora:* `403` / `405`.
+
+#### Lógica de negocio
+- **Filtro de población por igualdad exacta** (#2, #6).
+  `apps/alimentos/filters.py`: nueva tabla `POBLACIONES_EQUIVALENTES`, compartida por
+  `AlimentoFilter` y `GrupoAlimentoFilter`.
+
+  | `?poblacion=` | Antes | Ahora |
+  |---|---|---|
+  | `niños` | solo `niños` | `niños`, `niños_y_adultos` |
+  | `adultos` | solo `adultos` | `adultos`, `niños_y_adultos` |
+  | `niños_y_adultos` | solo `niños_y_adultos` | `niños`, `adultos`, `niños_y_adultos` |
+  | `menores_de_dos_anios` | exacto | exacto (sin cambio) |
+
+- **Valor de población inválido → 500** (#5). `poblacion` pasó de `get_queryset()` a un
+  `ChoiceFilter` validado contra `Alimento.POBLACION_CHOICES`. Ahora responde `400`.
+- **Filtros aplicados al detalle** (#12). Nuevo `FiltrarSoloEnListadoMixin` en `views.py`.
+  `/api/alimentos/5/?poblacion=niños` ya no da `404`.
+- **`?q=` con solo espacios devolvía lista vacía** (#16). Se aplica `strip()` y una cadena
+  vacía equivale a "sin búsqueda".
+
+#### Paginación y orden
+- **Paginación sobre consultas sin `ORDER BY`** (#7). `Meta.ordering = ['nombre', 'id']`
+  en `GrupoAlimento` y `Alimento` (`models.py`). Desaparece `UnorderedObjectListWarning`.
+- **Empates en la búsqueda** (#17). `order_by('-parecido', 'nombre', 'id')`.
+
+#### Configuración y despliegue
+- **`wsgi.py` / `asgi.py` cargaban un módulo de settings vacío** (#4). Apuntan a
+  `config.settings.production`.
+- **Producción insegura** (#9). `config/settings/production.py`:
+  - `ALLOWED_HOSTS` y `CORS_ALLOWED_ORIGINS` se leen del entorno (antes eran `['*']` y no había CORS).
+  - `SECURE_PROXY_SSL_HEADER`, `SECURE_SSL_REDIRECT` (configurable), `SESSION_COOKIE_SECURE`,
+    `CSRF_COOKIE_SECURE`.
+  - `SECURE_HSTS_SECONDS` es configurable y vale `0` por defecto, porque HSTS no se puede deshacer
+    desde el servidor.
+- **`STATIC_ROOT`** definido en `base.py` (`staticfiles/`, ignorado en `.gitignore`).
+
+#### Instalación
+- **`requirements.txt` no instalable** (#3). Antes era un `pip freeze` del sistema operativo:
+  134 paquetes, rutas `file:///builddir/...` y faltaban dependencias. Ahora tiene las 6 directas:
+  `Django`, `djangorestframework`, `django-filter`, `django-cors-headers`, `python-decouple`,
+  `psycopg2-binary`.
+- **`.env.example` vacío** (#15). Ahora documenta todas las variables.
+- **README pedía Python 3.9** (#8), incompatible con Django 6.0. Corregido a ≥ 3.12.
+
+### Añadido
+- `config/test_runner.py`: runner que crea en la BD de pruebas las tablas de los modelos
+  `managed=False` y la extensión `pg_trgm`. Se activa con `TEST_RUNNER` en `base.py` (#21).
+- `apps/alimentos/tests.py`: 17 tests de regresión (solo lectura, población, grupos,
+  orden, detalle y búsqueda). Con el código anterior fallan 13.
+- `select_related('grupo')` en `AlimentoViewSet`: evita una consulta extra por alimento al
+  serializar el grupo anidado.
+- Constante `UMBRAL_SIMILITUD = 0.1` en `filters.py` (antes era un número fijo en la vista).
+- `docs/ANALISIS_ERRORES_LOGICOS.md` y este `CHANGELOG.md`.
+
+### Eliminado
+- `rest_framework.filters.SearchFilter` de los filtros globales: estaba activo sin
+  `search_fields` y no hacía nada (#13).
+- Bloque de código comentado en `views.py`, que consultaba un campo inexistente y tenía una rama inalcanzable,
+  el `.distinct()` innecesario y el import `Q` sin uso (#20).
+- Dependencias ajenas al proyecto en `requirements.txt` (Flask, mitmproxy, dnf, selinux, etc.),
+  además de `djangorestframework_simplejwt` y `PyJWT`, que no se usan.
+
+### Sin cambios (documentado)
+- **Decimales como texto** (#18). `COERCE_DECIMAL_TO_STRING` sigue en `True` para no romper
+  el frontend. El README explica que hay que convertir con `Number(...)` antes de sumar.
+- **Unicidad con `NULL`** (#19). Requiere cambiar el esquema de la BD (los modelos son
+  `managed=False`). El README propone `UNIQUE NULLS NOT DISTINCT`.
+- **`DEBUG`** (#14). Sigue fijado por módulo de settings. El README aclara que no se lee del `.env`.
+
+---
+
+### Archivos modificados
+
+| Archivo | Cambio |
+|---|---|
+| `apps/alimentos/views.py` | ViewSets de solo lectura, mixin de filtros, `select_related` |
+| `apps/alimentos/filters.py` | `POBLACIONES_EQUIVALENTES`, filtros `poblacion` y `q`, `GrupoAlimentoFilter` |
+| `apps/alimentos/models.py` | `Meta.ordering`, comentarios corregidos |
+| `apps/alimentos/tests.py` | 17 tests de regresión |
+| `config/settings/base.py` | Permisos DRF, sin `SearchFilter`, `STATIC_ROOT`, `TEST_RUNNER` |
+| `config/settings/production.py` | Hosts/CORS desde el entorno, ajustes HTTPS |
+| `config/test_runner.py` | **Nuevo**: crea tablas no gestionadas y `pg_trgm` en la BD de test |
+| `config/wsgi.py`, `config/asgi.py` | `config.settings.production` |
+| `requirements.txt` | Solo dependencias del proyecto |
+| `.env.example` | Variables documentadas |
+| `.gitignore` | `staticfiles/` |
+| `README.md` | Requisitos, endpoints, regla de población, tests, producción |
+
+### Cómo verificar
+```bash
+pip install -r requirements.txt          # en un venv limpio con Python >= 3.12
+python manage.py test apps.alimentos     # 17 tests, requiere PostgreSQL
+DJANGO_SETTINGS_MODULE=config.settings.production python manage.py check --deploy
+# Solo debe avisar security.W004 (HSTS en 0, intencional)
+```
