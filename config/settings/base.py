@@ -83,17 +83,28 @@ USE_TZ = True
 
 # Archivos estáticos
 STATIC_URL = 'static/'
+STATIC_ROOT = BASE_DIR / 'staticfiles'  # destino de `collectstatic` (admin y Browsable API)
 
 # Campo PK por defecto
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
 # Configuración de Django REST Framework
 REST_FRAMEWORK = {
+    # Los filtros (grupo_id, poblacion, q) viven en apps/alimentos/filters.py
     'DEFAULT_FILTER_BACKENDS': [
         'django_filters.rest_framework.DjangoFilterBackend',
-        'rest_framework.filters.SearchFilter',
+    ],
+    # Defensa en profundidad: aunque los ViewSets son de solo lectura, cualquier
+    # endpoint nuevo exige autenticación para escribir.
+    'DEFAULT_PERMISSION_CLASSES': [
+        'rest_framework.permissions.IsAuthenticatedOrReadOnly',
     ],
     'DEFAULT_PAGINATION_CLASS': 'rest_framework.pagination.PageNumberPagination',
     'PAGE_SIZE': 20,
-    'COERCE_DECIMAL_TO_STRING':True
+    # Los Decimal se envían como texto ("120.000") para no perder precisión.
+    # El frontend debe convertirlos (Number/parseFloat) antes de sumar.
+    'COERCE_DECIMAL_TO_STRING': True,
 }
+
+# Los modelos son managed=False: este runner crea sus tablas en la BD de pruebas.
+TEST_RUNNER = 'config.test_runner.UnmanagedModelsTestRunner'

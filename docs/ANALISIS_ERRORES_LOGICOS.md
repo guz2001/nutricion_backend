@@ -388,3 +388,35 @@ pruebas de Django **no** crea sus tablas: cualquier test futuro fallará con
 4. **#7, #17** → orden determinista.
 5. **#9, #14** → hardening de producción.
 6. Resto (#13, #16, #18–#21) + tests de regresión.
+
+---
+
+## Estado de corrección
+
+Corregido en la rama `claude/funny-keller-amvr3e`. Los tests de regresión están en
+`apps/alimentos/tests.py`: 17 tests que pasan con el código nuevo. Con el código anterior
+fallan 13 de ellos.
+
+| #  | Estado | Cómo |
+|----|--------|------|
+| 1  | ✅ Corregido | `ReadOnlyModelViewSet` + `IsAuthenticatedOrReadOnly` global |
+| 2  | ✅ Corregido | `POBLACIONES_EQUIVALENTES` en `filters.py`. `niños_y_adultos` → niños + adultos + niños_y_adultos (sin menores de 2 años) |
+| 3  | ✅ Corregido | `requirements.txt` con solo las 6 dependencias directas |
+| 4  | ✅ Corregido | `wsgi.py`/`asgi.py` → `config.settings.production` |
+| 5  | ✅ Corregido | `ChoiceFilter` en `AlimentoFilter` → `400` |
+| 6  | ✅ Corregido | `GrupoAlimentoFilter` con la misma regla |
+| 7  | ✅ Corregido | `Meta.ordering = ['nombre', 'id']` en ambos modelos |
+| 8  | ✅ Corregido | README: Python ≥ 3.12 |
+| 9  | ✅ Corregido | `ALLOWED_HOSTS`/`CORS_ALLOWED_ORIGINS` desde el entorno, cookies `Secure`, SSL redirect, `STATIC_ROOT`. HSTS es configurable y por defecto vale `0` (`security.W004` sigue avisando a propósito) |
+| 10 | ✅ Resuelto por #1 | Ya no hay escrituras |
+| 11 | ✅ Resuelto por #1 | Ya no hay DELETE |
+| 12 | ✅ Corregido | `FiltrarSoloEnListadoMixin` |
+| 13 | ✅ Corregido | `SearchFilter` eliminado. La búsqueda es `?q=` |
+| 14 | ✅ Documentado | README explica que `DEBUG` depende del módulo de settings |
+| 15 | ✅ Corregido | `.env.example` completo |
+| 16 | ✅ Corregido | `q.strip()` |
+| 17 | ✅ Corregido | `order_by('-parecido', 'nombre', 'id')`. El umbral queda en la constante `UMBRAL_SIMILITUD` |
+| 18 | 📄 Documentado | Se mantiene como texto para no romper el frontend. El contrato está en el README |
+| 19 | 📄 Documentado | Es un cambio de esquema en la BD (`managed=False`). Solución propuesta en el README |
+| 20 | ✅ Corregido | Código muerto, `distinct()` e import sin uso eliminados |
+| 21 | ✅ Corregido | `config/test_runner.py` crea las tablas no gestionadas y `pg_trgm` en la BD de test |

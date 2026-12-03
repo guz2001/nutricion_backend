@@ -9,6 +9,7 @@ class GrupoAlimento(models.Model):
     class Meta:
         managed=False #indica que python no tendra poder sobre esta base de datos
         db_table='grupos_alimentos' #EL nombre exacto de la tabla en la db
+        ordering=['nombre', 'id'] #Orden estable: sin ORDER BY la paginación puede repetir u omitir filas
 
     def __str__(self):
         return self.nombre # devuelve el nombre del grupo
@@ -65,9 +66,12 @@ class Alimento(models.Model):
 
     class Meta:
         managed=False #indica que python no tendra poder sobre esta base de datos
-        db_table='alimentos'
-        unique_together=(('grupo', 'subgrupo', 'nombre', 'poblacion', 'porcion_g', 'unidad_medida'),) #EL nombre exacto de la tabla en la db
+        db_table='alimentos' #EL nombre exacto de la tabla en la db
+        ordering=['nombre', 'id'] #Orden estable: sin ORDER BY la paginación puede repetir u omitir filas
+        # Ojo: en PostgreSQL NULL <> NULL, así que esta restricción no evita duplicados
+        # cuando subgrupo, porcion_g o unidad_medida son NULL (ver docs/ANALISIS_ERRORES_LOGICOS.md #19).
+        unique_together=(('grupo', 'subgrupo', 'nombre', 'poblacion', 'porcion_g', 'unidad_medida'),)
 
 
     def __str__(self):
-        return self.nombre # devuelve el nombre del grupo
+        return self.nombre # devuelve el nombre del alimento
