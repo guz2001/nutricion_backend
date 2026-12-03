@@ -2,83 +2,116 @@
 # NutriConsulta - Backend
 
 ## Descripción
-Este proyecto es una api para conectar al frontend con el fin de consumir una base de datos de intercambios nutricionales, en estos datos se encuentran
-macronutrientes,micronutrientes, poblacion, grupos alimenticios.
+Este proyecto es una API de **solo lectura** para conectar al frontend con el fin de consumir una base de datos de intercambios nutricionales. En estos datos se encuentran
+macronutrientes, micronutrientes, población y grupos alimenticios.
 
 ## Requisitos previos
-- Python 3.9
-- PostgreSQL con la base de datos nutricion_db ya existente o cualquier otra base de datos, tener encuenta configurarla en base.py en el diccionario
-    DATABASES = {
-    'default': {
-        'ENGINE': 'django.db.backends.postgresql',
-        'NAME': config('DB_NAME'),
-        'USER': config('DB_USER'),
-        'PASSWORD': config('DB_PASSWORD'),
-        'HOST': config('DB_HOST', default='localhost'),
-        'PORT': config('DB_PORT', default='5432'),
-    }
-}
-- Se usa python3.9 por que es una de las versiones mas estables para realizar apis ademas de esto se integra bien con django
+- **Python 3.12 o superior** (Django 6.0 no funciona con versiones anteriores).
+- PostgreSQL con la base de datos `nutricion_db` ya existente (o cualquier otra; el nombre se configura en el `.env`).
+- La extensión `pg_trgm` instalada en esa base de datos (la usa la búsqueda `?q=`):
+  ```sql
+  CREATE EXTENSION IF NOT EXISTS pg_trgm;
+  ```
 
 ## Instalación
-1. Crear entorno virtual con Python 3.9
-2. Activar entorno
-3. Instalar dependencias (requirements.txt, incluye psycopg2-binary)
+1. Crear entorno virtual: `python3.12 -m venv venv`
+2. Activar entorno: `source venv/bin/activate`
+3. Instalar dependencias: `pip install -r requirements.txt`
+
+> `requirements.txt` solo debe contener las dependencias del proyecto. Para actualizarlo, usa el
+> entorno virtual del proyecto, nunca el Python del sistema operativo.
 
 ## Configuración
-1. Copiar .env.example a .env
-2. Completar las variables (nombre de BD, usuario, contraseña, host, puerto)
-   En el proyecto tenemos que tener encuenta configurar las credenciales para conectar el backend de django con la base de datos que tenemos creada y tambien la secret key de django
-   Para esto tenemos que tener claro 6 datos de la base de datos que son:
-   1-Que motor de base de datos estamos utilizando, debido a que en este espacio se organizara la variable ENGINE que le damos el valor del motod de base de datos, para postgresql quedaria asi "'ENGINE': 'django.db.backends.postgresql'"
-   2-Nombre de la base de datos, en este caso como usamos postgresql la db se llama nutricion_db sera postgres pero puede ser otro creado e iria de la siguiente manera 'NAME': config('DB_NAME')
+1. Copiar `.env.example` a `.env`
+2. Completar las variables. Cada una está explicada en `.env.example`:
 
-   3-Nombre del usuario que accede a la base de datos, puede ser el admin de postgresql que en este caso se llama postgres,
-   
-   4-Configuramos la contraseña que le asignamos a la base de datos para acceder
-   
-   5-Para este apartado buscamos la ubicacion de donde esta corriendo la base de datos de postgresq, local host 
-   
-   6-Por ultimo tendriamos que saber exactamente el puerto donde corre el postgresq
+   | Variable | Para qué sirve |
+   |---|---|
+   | `SECRET_KEY` | Clave secreta de Django |
+   | `DB_NAME` | Nombre de la base de datos (p. ej. `nutricion_db`) |
+   | `DB_USER` | Usuario de PostgreSQL |
+   | `DB_PASSWORD` | Contraseña de ese usuario |
+   | `DB_HOST` | Dónde corre PostgreSQL (por defecto `localhost`) |
+   | `DB_PORT` | Puerto de PostgreSQL (por defecto `5432`) |
+   | `ALLOWED_HOSTS` | *(solo producción)* dominios del servidor, separados por coma |
+   | `CORS_ALLOWED_ORIGINS` | *(solo producción)* URLs del frontend, separadas por coma |
+   | `SECURE_SSL_REDIRECT`, `SECURE_HSTS_SECONDS` | *(solo producción)* ajustes de HTTPS |
 
-   Al tener claro estos dato nos dirigimos al archivo env, donde se ubicaran las variables a rellenar con la informacion anteriormente recopilada, por si se olvida serian las siguiente:
-SECRET_KEY
+   `DEBUG` **no** es una variable del `.env`: depende del módulo de settings que se use.
+   `config.settings.development` lo pone en `True` y `config.settings.production` en `False`.
 
-DEBUG
-DB_NAME
-DB_USER
-DB_PASSWORD
-DB_HOST
-DB_PORT
-
-3. Para evitar errores al correr la aplicacion con python manage.py runserver se debe de crear las tablas no existentes para poder asociar los datos, para realizarlas desde cero esas tablas habria que ejecturar el comando python manage.py migrate
-
+3. Ejecutar `python manage.py migrate`. Esto crea **solo** las tablas internas de Django (usuarios, sesiones, admin).
+   Las tablas `alimentos` y `grupos_alimentos` ya existen en la base de datos y Django no las toca (`managed=False`).
 
 ## Ejecutar el proyecto
-- python manage.py runserver
+- Desarrollo: `python manage.py runserver` (usa `config.settings.development`)
 - La API queda disponible en http://127.0.0.1:8000/api/
+- Producción: el servidor WSGI/ASGI (gunicorn, uvicorn…) usa `config/wsgi.py` / `config/asgi.py`,
+  que cargan `config.settings.production`. Hay que definir `ALLOWED_HOSTS` y `CORS_ALLOWED_ORIGINS`.
 
 ## Endpoints disponibles
-- GET /api/alimentos/ (con filtros: q, grupo_id, poblacion)
-- GET /api/alimentos/:id/
-- GET /api/grupos/
+Todos son `GET`. Cualquier otro método devuelve `403` (anónimo) o `405` (autenticado).
+
+| Endpoint | Filtros |
+|---|---|
+| `GET /api/alimentos/` | `grupo_id`, `poblacion`, `q`, `page` |
+| `GET /api/alimentos/:id/` | — (los filtros no se aplican al detalle) |
+| `GET /api/grupos/` | `poblacion`, `page` |
+| `GET /api/grupos/:id/` | — |
+
+### Filtro `poblacion`
+Un alimento marcado `niños_y_adultos` es apto para niños y para adultos:
+
+| `?poblacion=` | Devuelve alimentos marcados como |
+|---|---|
+| `niños` | `niños`, `niños_y_adultos` |
+| `adultos` | `adultos`, `niños_y_adultos` |
+| `niños_y_adultos` | `niños`, `adultos`, `niños_y_adultos` |
+| `menores_de_dos_anios` | `menores_de_dos_anios` |
+
+Un valor distinto devuelve `400`. La regla está en `POBLACIONES_EQUIVALENTES`
+(`apps/alimentos/filters.py`). En `/api/grupos/` devuelve los grupos que tienen al menos un alimento apto.
+
+### Búsqueda `q`
+`?q=platano` busca por similitud de texto (tolera tildes faltantes y errores de escritura) y ordena del más
+parecido al menos parecido.
+
+### Formato de respuesta
+- Los listados están paginados de 20 en 20 y ordenados por nombre (`count`, `next`, `previous`, `results`).
+- Los valores nutricionales llegan como **texto** (`"kcal": "120.000"`) para no perder precisión decimal.
+  En el frontend hay que convertirlos con `Number(...)` antes de sumarlos. Si no, `"120.000" + "90.000"` concatena.
+
+## Tests
+```bash
+python manage.py test apps.alimentos
+```
+Necesitan PostgreSQL. El usuario de `DB_USER` debe poder crear bases de datos. El runner
+`config/test_runner.py` crea en la base de datos de pruebas las tablas no gestionadas y la extensión `pg_trgm`.
 
 ## Conexión con el frontend
-Tener encuenta cual es la direccion ip y el puerto que tenemos en el frontend que usara esta api, de tenerlo claro lo configuramos en development.py:
-En desarrollo permitimos cualquier host local
+En desarrollo, el origen del frontend se configura en `config/settings/development.py`:
+```python
 ALLOWED_HOSTS = ['localhost', '127.0.0.1']
 
-CORS: permite que el frontend Astro (puerto 4321) consuma la API
+# CORS: permite que el frontend Astro (puerto 4321) consuma la API
 CORS_ALLOWED_ORIGINS = [
     'http://localhost:4321',
     'http://127.0.0.1:4321',
 ]
+```
+En producción se define con las variables `ALLOWED_HOSTS` y `CORS_ALLOWED_ORIGINS` del `.env`.
 
 ## Notas técnicas
-- La base de datos es preexistente (managed=False en los modelos)
-- Si se desea cambiar la zona horaria lo hacemos en base.py seccion:
-    Internacionalización
-    LANGUAGE_CODE = 'es-co'
-    TIME_ZONE = 'America/Bogota'
-    USE_I18N = True
-    USE_TZ = True
+- La base de datos es preexistente (`managed=False` en los modelos).
+- La restricción única de `alimentos` incluye columnas que admiten `NULL`. En PostgreSQL eso permite
+  duplicados cuando alguna es `NULL`. Si es un problema, recrear la restricción con
+  `UNIQUE NULLS NOT DISTINCT` (PostgreSQL 15+).
+- Análisis de errores lógicos y su estado: [`docs/ANALISIS_ERRORES_LOGICOS.md`](docs/ANALISIS_ERRORES_LOGICOS.md).
+- Historial de cambios y guía de actualización: [`CHANGELOG.md`](CHANGELOG.md).
+- Si se desea cambiar la zona horaria lo hacemos en `config/settings/base.py`, sección Internacionalización:
+  ```python
+  LANGUAGE_CODE = 'es-co'
+  TIME_ZONE = 'America/Bogota'
+  USE_I18N = True
+  USE_TZ = True
+  ```
