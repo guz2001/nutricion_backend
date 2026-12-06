@@ -139,20 +139,43 @@ nunca tocan los datos reales.
 
 ---
 
-## Lo que viene
+## Fase 3: Archivadores con llave para cada nutricionista (pacientes)
 
-### Fase 3: Archivadores con llave para cada nutricionista (pacientes)
-- Cada nutricionista tendrá **su propio archivador con llave**: sus **pacientes** (datos que
-  cambian poco: nombre, documento, fecha de nacimiento) y sus **valoraciones** (cada consulta:
-  peso, talla, cintura, IMC calculado).
-- **Regla de oro:** si la nutricionista B pregunta por un paciente de A, la respuesta es
-  "**no existe**" (404), no "no tienes permiso" (403). Ni siquiera debe saber que ese paciente
-  está en otro archivador.
-- **Consentimiento obligatorio** (Ley 1581 de 2012): sin la firma del paciente autorizando el uso
-  de sus datos de salud, no se abre la ficha. La fecha de la firma la pone el sistema, no quien
-  llena el formulario.
-- **Borrar = archivar**: un paciente "borrado" se guarda en el **archivo muerto** (`activo=False`)
-  y se puede reactivar. Nada se destruye.
+### La idea
+Cada nutricionista tiene **su propio archivador con llave**. Dentro hay dos tipos de documentos:
+
+| Documento | Analogía | Qué guarda |
+|---|---|---|
+| **Paciente** | La **carátula de la carpeta** | Nombre, documento, fecha de nacimiento, sexo, contacto, consentimiento |
+| **Valoración** | Cada **hoja de consulta** dentro de la carpeta | Fecha, peso, talla, cintura y notas. El IMC se calcula solo |
+
+### Las reglas de seguridad
+| Regla | Analogía |
+|---|---|
+| Cada consulta a la base se filtra por "la nutricionista que pregunta" | La llave de B **no entra** en el archivador de A |
+| Un paciente ajeno responde **404 "no existe"**, no **403 "prohibido"** | Si B pregunta por una carpeta de A, la recepcionista dice "no tenemos esa carpeta", no "esa carpeta es secreta" (eso revelaría que existe) |
+| El campo "nutricionista" lo pone el sistema, nunca el formulario | Nadie puede **dejar una carpeta en el archivador de otra** escribiendo otro nombre en la etiqueta |
+| Una valoración no se puede cambiar de paciente | Una hoja de consulta **queda cosida** a su carpeta: no se puede pasar a la carpeta de otro |
+| Sin **consentimiento** no se crea el paciente (Ley 1581 de 2012) | Sin la **firma de autorización**, la carpeta no se abre. La fecha de la firma la estampa el sistema con un **sello de fecha**, así nadie puede escribir una fecha inventada |
+| La propia base de datos también exige el consentimiento | Además de la recepcionista, **el archivador tiene un candado** que rechaza carpetas sin firma, aunque alguien intente meterlas por la puerta de atrás |
+| Borrar = archivar (`activo=false`) | La carpeta pasa al **archivo muerto**. Sus consultas se conservan y se puede reactivar |
+| Documento único por nutricionista | No puede haber **dos carpetas con la misma cédula** en un archivador. "1.020.304" y "1020304" cuentan como la misma |
+
+### Validaciones de sentido común
+- No se aceptan fechas futuras, ni consultas anteriores al nacimiento del paciente.
+- Peso entre 0,5 y 400 kg, talla entre 30 y 250 cm. Atrapa errores típicos, como escribir
+  "1.70" (metros) donde se piden centímetros.
+- Los pacientes se ordenan como en un **diccionario en español**: "Álvarez" va al principio y
+  "Ñañez" entre la N y la O. La base de datos, por defecto, ponía todo lo que lleva tilde después de la Z.
+
+### Las pruebas
+**52 pruebas nuevas** (92 en total). 13 de ellas son de "intento de robo": la nutricionista B
+intenta ver, editar, borrar o anotar en las carpetas de A, y en todos los casos el sistema le
+responde "no existe".
+
+---
+
+## Lo que viene
 
 ### Fase 4: Mudanza a producción (Render + Neon)
 - Preparar el backend para vivir en **Render** (el "local comercial" en internet) conectado a

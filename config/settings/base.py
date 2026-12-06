@@ -32,6 +32,7 @@ INSTALLED_APPS = [
     'rest_framework_simplejwt.token_blacklist',  # tablas para invalidar refresh tokens (logout/rotación)
     'apps.alimentos',
     'apps.cuentas',
+    'apps.pacientes',
 ]
 
 # Modelo de usuario propio (la nutricionista). Debe existir antes de la primera

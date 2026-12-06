@@ -58,6 +58,29 @@ Estado: ✅ aplicada en la rama Neon `dev`. ⏳ Pendiente en `production`.
   - Autenticación por JWT y también por sesión (admin y API navegable).
   - `UPDATE_LAST_LOGIN`: el login rellena `last_login`.
   - 17 tests nuevos en `JWTTest`.
+- **Fase 3:** app `apps/pacientes` con `Paciente` y `Valoracion`. Todos los endpoints exigen login.
+
+  | Endpoint | Métodos | Notas |
+  |---|---|---|
+  | `/api/pacientes/` | `GET`, `POST` | Filtros: `?q=` (nombres, apellidos o documento) y `?activo=true` (por defecto), `false` o `todos` |
+  | `/api/pacientes/{id}/` | `GET`, `PUT`, `PATCH`, `DELETE` | `DELETE` = borrado lógico (`activo=false`). Se reactiva con `PATCH {"activo": true}` |
+  | `/api/pacientes/{id}/valoraciones/` | `GET`, `POST` | Más recientes primero. No se crean si el paciente está inactivo (`400`) |
+  | `/api/valoraciones/{id}/` | `GET`, `PUT`, `PATCH`, `DELETE` | `paciente` es de solo lectura: una valoración no se puede mover a otro paciente |
+
+  **Aislamiento entre nutricionistas:** `get_queryset()` filtra por `nutricionista=request.user`
+  (valoraciones: `paciente__nutricionista=request.user`). Un id ajeno responde `404`, no `403`.
+  `nutricionista` no forma parte del serializer: lo asigna `perform_create`.
+
+  **Reglas de datos:**
+  - `consentimiento_datos=true` es obligatorio al crear (Ley 1581 de 2012). Además hay un `CheckConstraint`
+    en la BD. `fecha_consentimiento` la pone el servidor y no se puede retirar el consentimiento por la API.
+  - Documento único por (`nutricionista`, `tipo_documento`, `numero_documento`), incluidos los inactivos.
+    Se normaliza (`1.020.304-050` → `1020304050`). CC, TI y RC: solo dígitos. CE y PA: letras y números.
+  - Fechas: ni nacimiento ni valoración en el futuro. Una valoración no puede ser anterior al nacimiento.
+  - Rangos: peso 0,5–400 kg · talla 30–250 cm · cintura 20–250 cm.
+  - `edad` (años cumplidos) e `imc` (2 decimales, `null` si falta peso o talla) se calculan, no se guardan.
+  - Orden de pacientes con la collation `es-x-icu` (tildes y Ñ como en un diccionario español).
+  - 52 tests nuevos en `apps/pacientes/tests.py` (13 de aislamiento).
 
 ### Pendiente
 - **Catálogo público:** `/api/alimentos/` y `/api/grupos/` siguen accesibles sin login para no romper
@@ -67,6 +90,17 @@ Estado: ✅ aplicada en la rama Neon `dev`. ⏳ Pendiente en `production`.
 - El mensaje de login fallido de simplejwt llega en inglés (`No active account found…`).
 - `apps/alimentos` no tiene migraciones en el código y `makemigrations --check` propone crear una
   `0001`. **No** se debe generar sin revisar: `django_migrations` ya tiene un `alimentos.0001` antiguo.
+- **Orden del catálogo:** la BD usa la collation `C`, así que `/api/alimentos/` ordena "Ñame" o
+  "Ácido…" después de la "Z". Se puede aplicar `Collate('nombre', 'es-x-icu')` como en pacientes,
+  pero cambia el orden que ve el frontend: decidir antes.
+- **Búsqueda sin tildes en pacientes:** `?q=perez` no encuentra "Pérez". Requiere la extensión
+  `unaccent` o búsqueda por trigramas.
+- **IMC en menores de 18 años:** se devuelve el valor, pero su interpretación requiere percentiles o
+  puntaje Z de la OMS según edad y sexo.
+- **Consentimiento de menores (TI, RC):** lo otorga el representante legal. Falta un campo
+  "otorgado por" si se requiere como evidencia.
+- **Revocación formal del consentimiento:** hoy se desactiva al paciente. Si hace falta un proceso
+  formal (fecha de revocación, supresión de datos), diseñarlo aparte.
 - `alimentos_guardados` (0 filas) y su registro `alimentos.0001` en `django_migrations` son restos de
   un modelo `AlimentoGuardado` que ya no existe en el código. Decidir si se eliminan.
 - `django_content_type` conserva la fila `auth.user` y sus permisos, que ya no se usan. Son inofensivos.
