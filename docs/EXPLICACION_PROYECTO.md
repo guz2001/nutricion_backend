@@ -1,0 +1,191 @@
+# NutriConsulta explicado con analogías
+
+> Documento para cualquier persona, sepa o no programar. Explica qué es el proyecto,
+> qué se cambió y por qué. El detalle técnico de cada cambio está en
+> [`CHANGELOG.md`](../CHANGELOG.md).
+
+---
+
+## ¿Qué es NutriConsulta?
+
+Imagina un **consultorio de nutrición**.
+
+| En el consultorio… | En el proyecto… |
+|---|---|
+| El **archivador** donde se guardan las fichas | La **base de datos** PostgreSQL, alojada en **Neon** (un servicio en la nube) |
+| La **recepcionista** que recibe pedidos y entrega fichas | El **backend**: este repositorio (Django + Django REST Framework) |
+| La **sala de espera** con pantallas donde se consultan las fichas | El **frontend**: la página web hecha con Astro, desplegada en Vercel |
+| El **catálogo de alimentos** pegado en la pared | Las tablas `alimentos` (553) y `grupos_alimentos` (14) |
+
+Hoy el consultorio solo tiene el **catálogo de alimentos**. Por cada alimento informa sus
+calorías, proteínas, grasas, vitaminas, la porción y para qué población es apto
+(niños, adultos, menores de 2 años). Las nutricionistas lo consultan para armar planes de
+intercambio.
+
+**El objetivo de este trabajo** es que cada nutricionista pueda **entrar con su propia
+cuenta** y llevar **las fichas de sus pacientes**, sin que ninguna pueda ver las de otra.
+
+---
+
+## Antes de empezar: preparar el edificio
+
+| Qué se hizo | Analogía |
+|---|---|
+| Se clonó el repositorio desde GitHub a WSL (`~/proyectos/nutricion_backend`) | Sacar una **copia de las llaves** del consultorio para trabajar en él |
+| Se creó un entorno virtual (`venv`) con las librerías exactas del proyecto | Una **caja de herramientas propia**: lo que se instale aquí no se mezcla con otros proyectos del computador |
+| Se añadió `DB_SSLMODE` para conectarse a Neon con SSL | Neon solo abre el archivador a quien llega por un **túnel con candado**. Ahora el backend sabe usar ese túnel |
+| El archivo `.env` guarda usuario y contraseña de la base, y **nunca** se sube a GitHub | La **combinación de la caja fuerte** se guarda en un papel en tu cajón, no se pega en la puerta |
+
+---
+
+## Fase 0: Diagnóstico (mirar sin tocar)
+
+Antes de reformar algo, se **inspecciona la casa**. Solo se hicieron consultas de lectura.
+
+Hallazgos:
+- No había **ningún usuario** registrado, ni sesiones abiertas, ni historial en el panel de administración.
+- Existía una tabla vieja, `alimentos_guardados`, vacía. Es como un **cajón olvidado** de una
+  versión anterior del proyecto. No se tocó y quedó anotada como pendiente.
+
+**Precaución tomada:** en Neon se creó la rama **`dev`**, una **fotocopia exacta del
+archivador**. Todas las pruebas se hacen sobre la fotocopia. El archivador original
+(`production`) sigue intacto. Si algo sale mal, se tira la fotocopia y se saca otra.
+
+---
+
+## Fase 1: Carnés propios para las nutricionistas
+
+### El problema
+Django trae un **carné genérico** de usuario (`auth_user`). Sirve, pero si más adelante quieres
+añadirle datos (por ejemplo, la tarjeta profesional), cambiarlo cuando ya hay personas
+registradas es como **reimprimir los carnés de todo un hospital**: lento y arriesgado.
+
+### Lo que se hizo
+| Cambio | Analogía |
+|---|---|
+| Nueva app `cuentas` con el modelo `Usuario` | Diseñar un **carné propio del consultorio**, con espacio libre para añadir datos en el futuro |
+| `AUTH_USER_MODEL = 'cuentas.Usuario'` | Avisar a todo el edificio: "a partir de hoy, **este** es el carné oficial" |
+| "Estrategia A": se borraron las 4 tablas del carné viejo (todas vacías) y se crearon las nuevas | Como **nadie tenía carné todavía**, se tiró el talonario viejo y se imprimió uno nuevo. El catálogo de alimentos no se tocó |
+| Panel `/admin/` para crear usuarios | La **recepción**: solo el administrador entrega carnés. No existe la opción de "inscribirse uno mismo" |
+| Alimentos y grupos visibles en el admin como **solo lectura** | El catálogo queda en una **vitrina con vidrio**: se ve todo, pero no se puede cambiar ni borrar nada, ni siquiera siendo el administrador |
+
+> 🔑 Una nutricionista **sin permisos de staff** no puede entrar a `/admin/`. Es correcto:
+> la recepción es para el administrador. Las nutricionistas entran por la "puerta de la API"
+> (Fase 2).
+
+---
+
+## Fase 2: Pulseras de acceso (login con JWT)
+
+### Cómo funciona
+Piensa en un **parque de diversiones**:
+
+| Pieza | Analogía | Duración |
+|---|---|---|
+| **Login** (`POST /api/auth/token/`) | Mostrar el carné en la taquilla | — |
+| **Access token** | Una **pulsera** que se muestra en cada atracción (cada petición) | 15 minutos |
+| **Refresh token** | Un **ticket** para pedir una pulsera nueva sin volver a mostrar el carné | 7 días |
+| **Refresh** (`POST /api/auth/token/refresh/`) | Cambiar el ticket por **pulsera nueva + ticket nuevo**. El ticket viejo se rompe | — |
+| **Logout** (`POST /api/auth/logout/`) | Romper el ticket y anotarlo en la **lista negra** de la entrada | — |
+| **¿Quién soy?** (`GET /api/auth/me/`) | Mostrar la pulsera y que te digan tu nombre | — |
+
+### ¿Por qué tan corta la pulsera y por qué se rompe el ticket?
+- Si alguien **roba una pulsera**, solo le sirve unos minutos.
+- Si alguien **roba un ticket** y lo usa, el dueño se dará cuenta, porque su propio ticket deja de
+  funcionar. Y un ticket ya usado no sirve dos veces (*rotación + lista negra*).
+
+### Lo que NO cambió
+- El **catálogo de alimentos sigue con la puerta abierta**: se puede consultar sin login.
+  Se dejó así a propósito para no romper el frontend que ya está publicado. Cerrarlo quedó como
+  pendiente para cuando el frontend aprenda a usar las pulseras.
+
+### Un detalle técnico explicado
+Antes, si alguien sin carné intentaba modificar el catálogo, la respuesta era **403**
+("prohibido"). Ahora es **401** ("identifícate primero"), porque la puerta ahora sabe pedir
+pulsera. El resultado es el mismo: **no puede modificar nada**.
+
+---
+
+## Extra: el botón "guardar y enviar" (`push.sh`)
+
+Subir cambios a GitHub requería tres comandos (`add`, `commit`, `push`). El script `push.sh`
+ahora es un **botón único**: escribes una descripción de lo que hiciste y él guarda y envía todo.
+
+```bash
+./push.sh "descripción del cambio"
+```
+
+- Si no hay cambios, no hace nada.
+- Si la descripción está vacía, se cancela.
+- Nunca sube el `.env` (contraseñas), el `venv` ni archivos temporales de editores.
+
+> ⚠️ Sube **todo** lo que haya cambiado. No lo uses mientras alguien está a mitad de un cambio:
+> sería como **enviar una carta a medio escribir**.
+
+---
+
+## Las pruebas automáticas (tests)
+
+Después de cada fase se ejecutan **40 pruebas automáticas**. Son como los **simulacros de incendio**:
+comprueban, sin intervención humana, que cada puerta abre a quien debe y se cierra a quien no.
+Por ejemplo:
+- Que una contraseña incorrecta sea rechazada.
+- Que un ticket usado no sirva dos veces.
+- Que el catálogo no se pueda modificar.
+- Que los filtros de alimentos sigan devolviendo lo correcto.
+
+Las pruebas usan una **base de datos temporal** (`test_neondb`) que se crea y se destruye sola:
+nunca tocan los datos reales.
+
+---
+
+## Lo que viene
+
+### Fase 3: Archivadores con llave para cada nutricionista (pacientes)
+- Cada nutricionista tendrá **su propio archivador con llave**: sus **pacientes** (datos que
+  cambian poco: nombre, documento, fecha de nacimiento) y sus **valoraciones** (cada consulta:
+  peso, talla, cintura, IMC calculado).
+- **Regla de oro:** si la nutricionista B pregunta por un paciente de A, la respuesta es
+  "**no existe**" (404), no "no tienes permiso" (403). Ni siquiera debe saber que ese paciente
+  está en otro archivador.
+- **Consentimiento obligatorio** (Ley 1581 de 2012): sin la firma del paciente autorizando el uso
+  de sus datos de salud, no se abre la ficha. La fecha de la firma la pone el sistema, no quien
+  llena el formulario.
+- **Borrar = archivar**: un paciente "borrado" se guarda en el **archivo muerto** (`activo=False`)
+  y se puede reactivar. Nada se destruye.
+
+### Fase 4: Mudanza a producción (Render + Neon)
+- Preparar el backend para vivir en **Render** (el "local comercial" en internet) conectado a
+  Neon (el archivador).
+- Ajustes para servir el panel de administración, usar el **portero de Neon** (*pooler*) que
+  reparte las conexiones, y documentar cómo actualizar.
+
+---
+
+## Pendientes anotados
+
+| Pendiente | Analogía |
+|---|---|
+| Cerrar el catálogo con login | Poner torniquete en la puerta del catálogo cuando el frontend use pulseras |
+| Limitar intentos de login | Que la taquilla bloquee a quien prueba 50 contraseñas seguidas |
+| Mensaje de login fallido en inglés | Traducir un letrero |
+| Tabla `alimentos_guardados` y registros viejos | Decidir si se vacía el cajón olvidado |
+| Aplicar la "Estrategia A" en `production` antes de desplegar | Repetir en el archivador original el cambio de talonario que ya se hizo en la fotocopia |
+
+---
+
+## Glosario rápido
+
+| Término | Qué es |
+|---|---|
+| **Backend / API** | El programa que recibe pedidos del frontend y responde con datos |
+| **Frontend** | La página web que ve la nutricionista |
+| **Base de datos** | Donde se guardan los datos de forma permanente |
+| **Neon** | Servicio que aloja la base de datos PostgreSQL en la nube |
+| **Rama (Neon)** | Una copia de la base de datos para probar sin riesgo |
+| **Rama (git)** | Una línea de trabajo separada del código; se fusiona con `main` cuando está lista |
+| **Commit** | Una "foto" guardada del código con una descripción |
+| **Migración** | Instrucciones para crear o cambiar tablas en la base de datos |
+| **JWT** | El formato de las "pulseras" de acceso |
+| **Endpoint** | Una "ventanilla" de la API, por ejemplo `/api/auth/me/` |
+| **401 / 403 / 404** | "Identifícate" / "No tienes permiso" / "No existe" |
