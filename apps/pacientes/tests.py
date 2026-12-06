@@ -302,6 +302,15 @@ class ListadoYBorradoTest(BasePacientesTest):
         self.assertEqual(self.ids(q='arias', activo='todos'), [self.inactivo.id])
         self.assertEqual(self.ids(q='nadie'), [])
 
+    def test_busqueda_ignora_tildes_y_mayusculas(self):
+        maria = crear_paciente(self.ana, nombres='María José', apellidos='Núñez', numero_documento='910')
+        sin_tilde = crear_paciente(self.ana, nombres='Maria', apellidos='Lopez', numero_documento='911')
+        self.assertCountEqual(self.ids(q='maria'), [maria.id, sin_tilde.id])   # sin tilde → ambas
+        self.assertCountEqual(self.ids(q='MARÍA'), [maria.id, sin_tilde.id])   # con tilde → ambas
+        self.assertEqual(self.ids(q='nunez'), [maria.id])                       # ñ y ú
+        self.assertEqual(self.ids(q='jose nunez'), [maria.id])                  # varias palabras
+        self.assertEqual(self.ids(q='lópez'), [sin_tilde.id])                   # tilde en la búsqueda, no en el dato
+
     def test_listado_paginado(self):
         cuerpo = self.client.get(PACIENTES).json()
         self.assertEqual(set(cuerpo), {'count', 'next', 'previous', 'results'})

@@ -18,6 +18,8 @@ API REST (Django 6 + Django REST Framework) para nutricionistas. Tiene dos parte
   ```sql
   CREATE EXTENSION IF NOT EXISTS pg_trgm;
   ```
+  La extensión `unaccent` (búsqueda de pacientes sin tildes) la crea `migrate`; el usuario de la base
+  debe tener permiso para crear extensiones.
 
 ## Instalación
 
@@ -127,7 +129,7 @@ parecido al menos parecido.
 ### Pacientes y valoraciones (requieren login)
 | Endpoint | Métodos | Notas |
 |---|---|---|
-| `/api/pacientes/` | `GET`, `POST` | `?q=` (nombres, apellidos o documento) · `?activo=true` (por defecto), `false` o `todos` |
+| `/api/pacientes/` | `GET`, `POST` | `?q=` (nombres, apellidos o documento; ignora tildes y mayúsculas) · `?activo=true` (por defecto), `false` o `todos` |
 | `/api/pacientes/:id/` | `GET`, `PUT`, `PATCH`, `DELETE` | `DELETE` archiva (`activo=false`). Se reactiva con `PATCH {"activo": true}` |
 | `/api/pacientes/:id/valoraciones/` | `GET`, `POST` | Más recientes primero. No se crean para pacientes inactivos |
 | `/api/valoraciones/:id/` | `GET`, `PUT`, `PATCH`, `DELETE` | El paciente de una valoración no se puede cambiar |

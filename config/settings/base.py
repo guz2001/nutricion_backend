@@ -27,6 +27,7 @@ INSTALLED_APPS = [
     'django.contrib.sessions',
     'django.contrib.messages',
     'django.contrib.staticfiles',
+    'django.contrib.postgres',  # habilita el lookup __unaccent (búsqueda de pacientes sin tildes)
     # Apps de terceros
     'rest_framework',
     'corsheaders',
