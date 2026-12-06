@@ -18,6 +18,12 @@ Rama: `feature/usuarios-pacientes`.
 | **Frontend / clientes** | Una escritura anónima (`POST`/`PUT`/`PATCH`/`DELETE`) responde **`401`** en vez de `403` | Nada, salvo que se compruebe el código `403`. Sigue bloqueada igual |
 | **Frontend / clientes** | Si se envía `Authorization: Bearer <token>` con un token caducado o inválido, **cualquier** endpoint responde `401`, incluido el catálogo público | No enviar el header en el catálogo, o renovar el token antes (ver `/api/auth/token/refresh/`) |
 | **Despliegue** | Nueva dependencia `djangorestframework-simplejwt` y app `token_blacklist` | `pip install -r requirements.txt` y `python manage.py migrate` |
+| **Despliegue** | Nuevas dependencias `gunicorn`, `whitenoise` y `dj-database-url` | `pip install -r requirements.txt` |
+| **Despliegue** | Si existe `DATABASE_URL`, **tiene prioridad** sobre las `DB_*` y exige SSL | No definirla en local si se usa PostgreSQL sin SSL |
+| **Despliegue** | Producción guarda los estáticos con manifest (WhiteNoise) | Ejecutar `collectstatic` antes de arrancar. Sin él, el admin da error 500 |
+| **Despliegue** | `ALLOWED_HOSTS` ya no es obligatoria en producción. En Render se añade `RENDER_EXTERNAL_HOSTNAME` | Fuera de Render, definirla igualmente: vacía significa que todas las peticiones dan `400` |
+| **Despliegue** | Primer despliegue sobre una base con `auth_user` | Aplicar la "Estrategia A" en esa base **antes** del build de Render, que ejecuta `migrate` |
+| **Frontend** | Nuevos endpoints `/api/auth/*`, `/api/pacientes/*` y `/api/valoraciones/*` | Nada para lo existente. Ver README → "Endpoints" para usarlos |
 
 #### Estrategia A: reinicio limpio de las tablas de usuario
 
@@ -38,7 +44,8 @@ COMMIT;
 Sin el `DELETE` de `django_migrations`, `migrate` falla con `InconsistentMigrationHistory`:
 `admin.0001` figuraría aplicada antes que su nueva dependencia `cuentas.0001`.
 
-Estado: ✅ aplicada en la rama Neon `dev`. ⏳ Pendiente en `production`.
+Estado: ✅ aplicada en la rama Neon `dev`. ⏳ Pendiente en `production`: hacerlo **antes** del
+primer despliegue en Render, porque su build ejecuta `migrate`.
 
 ### Añadido
 - **Fase 1:** app `apps/cuentas` con `Usuario(AbstractUser)`, registrado en el admin con `UserAdmin`.
@@ -81,8 +88,26 @@ Estado: ✅ aplicada en la rama Neon `dev`. ⏳ Pendiente en `production`.
   - `edad` (años cumplidos) e `imc` (2 decimales, `null` si falta peso o talla) se calculan, no se guardan.
   - Orden de pacientes con la collation `es-x-icu` (tildes y Ñ como en un diccionario español).
   - 52 tests nuevos en `apps/pacientes/tests.py` (13 de aislamiento).
+- **Fase 4:** preparación del despliegue en Render + Neon.
+  - `gunicorn==27.0.1`, `whitenoise==6.12.0` y `dj-database-url==3.1.2` (los dos últimos declaran soporte para Django 6).
+  - `DATABASE_URL` (con `ssl_require=True`) y, si no existe, las `DB_*`. `CONN_MAX_AGE` configurable,
+    con `CONN_HEALTH_CHECKS` cuando es mayor que 0.
+  - Con un host `-pooler` (PgBouncer en modo transaction) se activa `DISABLE_SERVER_SIDE_CURSORS=True`.
+  - `WhiteNoiseMiddleware`. `STORAGES` con manifest comprimido solo en producción; en desarrollo y
+    tests se usa el almacenamiento normal, porque el manifest exige `collectstatic`.
+  - `render.yaml` (plan free, región Virginia): build `pip install` + `collectstatic` + `migrate`,
+    arranque `gunicorn config.wsgi:application`. `DJANGO_SETTINGS_MODULE` apunta a producción en el
+    build, porque `manage.py` usa desarrollo por defecto.
+  - `.python-version` = `3.13`. No se usa `PYTHON_VERSION`, porque Render la exige con el parche completo.
+  - `.env.example` y `README.md` actualizados: endpoints, alta de nutricionistas, Windows y Render.
+  - El host de ngrok ya se había quitado de `development.py` en `7ac65e7`.
 
 ### Pendiente
+- **Migraciones en el build:** `preDeployCommand` (lo recomendado por Render) solo existe en planes de pago.
+  Al cambiar de plan, mover `migrate` allí.
+- **Crear el superusuario en producción:** el plan free de Render no tiene Shell. Hacerlo en local con
+  `DATABASE_URL` apuntando a la rama `production`.
+- **HSTS:** `SECURE_HSTS_SECONDS=0` (`security.W004`). Subirlo cuando HTTPS sea estable.
 - **Catálogo público:** `/api/alimentos/` y `/api/grupos/` siguen accesibles sin login para no romper
   el frontend en producción. Cuando el frontend envíe el token, cambiar sus permisos a `IsAuthenticated`.
 - **Límite de intentos de login:** `/api/auth/token/` no limita intentos fallidos (fuerza bruta).

@@ -5,6 +5,8 @@ Importada por development.py y production.py.
 
 from datetime import timedelta
 from pathlib import Path
+
+import dj_database_url
 from decouple import config
 
 # Raíz del proyecto (la carpeta nutricion_backend/)
@@ -41,6 +43,9 @@ AUTH_USER_MODEL = 'cuentas.Usuario'
 
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
+    # WhiteNoise sirve /static/ (CSS/JS del admin y de la API navegable) desde el propio
+    # proceso de Django: en Render no hay nginx delante. Va justo después de SecurityMiddleware.
+    'whitenoise.middleware.WhiteNoiseMiddleware',
     'corsheaders.middleware.CorsMiddleware',  # CORS — debe ir alto en la lista
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
@@ -71,22 +76,47 @@ TEMPLATES = [
 
 WSGI_APPLICATION = 'config.wsgi.application'
 
-# Base de datos PostgreSQL — credenciales vienen del .env
-DATABASES = {
-    'default': {
-        'ENGINE': 'django.db.backends.postgresql',
-        'NAME': config('DB_NAME'),
-        'USER': config('DB_USER'),
-        'PASSWORD': config('DB_PASSWORD'),
-        'HOST': config('DB_HOST', default='localhost'),
-        'PORT': config('DB_PORT', default='5432'),
-        'OPTIONS': {
-            # Bases en la nube (Neon, Supabase…) exigen SSL: usar DB_SSLMODE=require.
-            # 'prefer' intenta SSL y, si el servidor no lo ofrece, conecta sin cifrar (PostgreSQL local).
-            'sslmode': config('DB_SSLMODE', default='prefer'),
-        },
+# Base de datos PostgreSQL. Dos formas de configurarla (gana la primera que exista):
+#   1. DATABASE_URL: una sola cadena, como la que da Neon en "Connect". Es la que se usa en Render.
+#      Se exige SSL siempre (ssl_require=True): está pensada para bases en la nube.
+#   2. Variables DB_* sueltas: cómodo en local (PostgreSQL propio o Neon).
+# CONN_MAX_AGE: segundos que Django reutiliza una conexión (0 = abrir y cerrar en cada petición).
+# Abrir una conexión TLS a Neon cuesta ~decenas de ms, así que en producción conviene 60 o más.
+CONN_MAX_AGE = config('CONN_MAX_AGE', default=0, cast=int)
+DATABASE_URL = config('DATABASE_URL', default='')
+
+if DATABASE_URL:
+    DATABASES = {
+        'default': dj_database_url.parse(
+            DATABASE_URL,
+            conn_max_age=CONN_MAX_AGE,
+            conn_health_checks=CONN_MAX_AGE > 0,  # descarta conexiones reutilizadas que ya murieron
+            ssl_require=True,
+        ),
     }
-}
+else:
+    DATABASES = {
+        'default': {
+            'ENGINE': 'django.db.backends.postgresql',
+            'NAME': config('DB_NAME'),
+            'USER': config('DB_USER'),
+            'PASSWORD': config('DB_PASSWORD'),
+            'HOST': config('DB_HOST', default='localhost'),
+            'PORT': config('DB_PORT', default='5432'),
+            'CONN_MAX_AGE': CONN_MAX_AGE,
+            'CONN_HEALTH_CHECKS': CONN_MAX_AGE > 0,
+            'OPTIONS': {
+                # Bases en la nube (Neon, Supabase…) exigen SSL: usar DB_SSLMODE=require.
+                # 'prefer' intenta SSL y, si el servidor no lo ofrece, conecta sin cifrar (PostgreSQL local).
+                'sslmode': config('DB_SSLMODE', default='prefer'),
+            },
+        }
+    }
+
+# El pooler de Neon (host con "-pooler") es PgBouncer en modo transaction: cada consulta puede ir
+# por una conexión distinta, y los cursores del lado del servidor (los usa .iterator()) se rompen.
+if '-pooler' in (DATABASES['default'].get('HOST') or ''):
+    DATABASES['default']['DISABLE_SERVER_SIDE_CURSORS'] = True
 
 # Internacionalización
 LANGUAGE_CODE = 'es-co'
@@ -97,6 +127,12 @@ USE_TZ = True
 # Archivos estáticos
 STATIC_URL = 'static/'
 STATIC_ROOT = BASE_DIR / 'staticfiles'  # destino de `collectstatic` (admin y Browsable API)
+# Almacenamiento por defecto (desarrollo y tests). Producción lo cambia por el de WhiteNoise
+# con manifest; aquí no, porque el manifest exige correr collectstatic antes de cada test.
+STORAGES = {
+    'default': {'BACKEND': 'django.core.files.storage.FileSystemStorage'},
+    'staticfiles': {'BACKEND': 'django.contrib.staticfiles.storage.StaticFilesStorage'},
+}
 
 # Campo PK por defecto
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'

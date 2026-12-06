@@ -2,56 +2,102 @@
 # NutriConsulta - Backend
 
 ## Descripción
-Este proyecto es una API de **solo lectura** para conectar al frontend con el fin de consumir una base de datos de intercambios nutricionales. En estos datos se encuentran
-macronutrientes, micronutrientes, población y grupos alimenticios.
+API REST (Django 6 + Django REST Framework) para nutricionistas. Tiene dos partes:
+
+- **Catálogo de alimentos** (solo lectura, público por ahora): intercambios nutricionales con
+  macronutrientes, micronutrientes, población y grupos alimenticios.
+- **Pacientes y valoraciones** (requiere login): cada nutricionista gestiona sus propios pacientes,
+  **aislados** de los de las demás.
+
+> ¿No programas? Lee [`docs/EXPLICACION_PROYECTO.md`](docs/EXPLICACION_PROYECTO.md): el proyecto explicado con analogías.
 
 ## Requisitos previos
-- **Python 3.12 o superior** (Django 6.0 no funciona con versiones anteriores).
-- PostgreSQL con la base de datos `nutricion_db` ya existente (o cualquier otra; el nombre se configura en el `.env`).
-- La extensión `pg_trgm` instalada en esa base de datos (la usa la búsqueda `?q=`):
+- **Python 3.12 o superior** (Django 6.0 no funciona con versiones anteriores). Se prueba con 3.13.
+- PostgreSQL (local o [Neon](https://neon.tech)) con las tablas `alimentos` y `grupos_alimentos` ya existentes.
+- La extensión `pg_trgm` instalada en esa base de datos (la usa la búsqueda `?q=` del catálogo):
   ```sql
   CREATE EXTENSION IF NOT EXISTS pg_trgm;
   ```
 
 ## Instalación
-1. Crear entorno virtual: `python3.12 -m venv venv`
-2. Activar entorno: `source venv/bin/activate`
-3. Instalar dependencias: `pip install -r requirements.txt`
 
-> `requirements.txt` solo debe contener las dependencias del proyecto. Para actualizarlo, usa el
-> entorno virtual del proyecto, nunca el Python del sistema operativo.
+### Linux / WSL / macOS
+```bash
+python3 -m venv venv              # o: uv venv venv
+source venv/bin/activate
+pip install -r requirements.txt
+cp .env.example .env              # y completarlo (ver Configuración)
+```
+
+### Windows (PowerShell)
+```powershell
+py -3.13 -m venv venv
+.\venv\Scripts\Activate.ps1
+# Si PowerShell bloquea el script:  Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
+pip install -r requirements.txt
+Copy-Item .env.example .env       # y completarlo (ver Configuración)
+```
+Los comandos `python manage.py ...` de este README son iguales en ambos sistemas.
+
+> `requirements.txt` solo contiene las dependencias del proyecto, con la versión exacta.
+> Para actualizarlo usa el entorno virtual del proyecto, nunca el Python del sistema operativo.
 
 ## Configuración
-1. Copiar `.env.example` a `.env`
-2. Completar las variables. Cada una está explicada en `.env.example`:
+Copia `.env.example` a `.env` y complétalo. Cada variable está explicada ahí.
 
-   | Variable | Para qué sirve |
-   |---|---|
-   | `SECRET_KEY` | Clave secreta de Django |
-   | `DB_NAME` | Nombre de la base de datos (p. ej. `nutricion_db`) |
-   | `DB_USER` | Usuario de PostgreSQL |
-   | `DB_PASSWORD` | Contraseña de ese usuario |
-   | `DB_HOST` | Dónde corre PostgreSQL (por defecto `localhost`) |
-   | `DB_PORT` | Puerto de PostgreSQL (por defecto `5432`) |
-   | `ALLOWED_HOSTS` | *(solo producción)* dominios del servidor, separados por coma |
-   | `CORS_ALLOWED_ORIGINS` | *(solo producción)* URLs del frontend, separadas por coma |
-   | `SECURE_SSL_REDIRECT`, `SECURE_HSTS_SECONDS` | *(solo producción)* ajustes de HTTPS |
+| Variable | Para qué sirve |
+|---|---|
+| `SECRET_KEY` | Clave secreta de Django. También firma los JWT: si cambia, se cierran todas las sesiones |
+| `DATABASE_URL` | Cadena completa de conexión (p. ej. la de Neon). **Si existe, tiene prioridad** sobre las `DB_*`. Siempre exige SSL |
+| `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_HOST`, `DB_PORT` | Conexión por partes (alternativa a `DATABASE_URL`) |
+| `DB_SSLMODE` | `require` para Neon, `prefer` para PostgreSQL local |
+| `CONN_MAX_AGE` | Segundos que se reutiliza una conexión (`0` en local, `60` en producción) |
+| `ALLOWED_HOSTS` | *(producción)* dominios propios, separados por coma. En Render el `*.onrender.com` se añade solo |
+| `CORS_ALLOWED_ORIGINS` | *(producción)* URLs del frontend, separadas por coma |
+| `SECURE_SSL_REDIRECT`, `SECURE_HSTS_SECONDS` | *(producción)* ajustes de HTTPS |
 
-   `DEBUG` **no** es una variable del `.env`: depende del módulo de settings que se use.
-   `config.settings.development` lo pone en `True` y `config.settings.production` en `False`.
+- `DEBUG` **no** es una variable del `.env`: depende del módulo de settings.
+  `config.settings.development` lo pone en `True` y `config.settings.production` en `False`.
+- **Neon en local:** usa el host **directo** (sin `-pooler`). Los tests crean y borran una base temporal,
+  y el pooler deja sesiones abiertas que lo impiden. Con un host `-pooler`, Django desactiva solo
+  los cursores del lado del servidor (`DISABLE_SERVER_SIDE_CURSORS`), que PgBouncer no soporta.
 
-3. Ejecutar `python manage.py migrate`. Esto crea **solo** las tablas internas de Django (usuarios, sesiones, admin).
-   Las tablas `alimentos` y `grupos_alimentos` ya existen en la base de datos y Django no las toca (`managed=False`).
+Después ejecuta `python manage.py migrate`. Crea las tablas de Django, de usuarios (`cuentas_usuario`),
+de tokens (`token_blacklist_*`) y de pacientes (`pacientes_*`). Las tablas `alimentos` y
+`grupos_alimentos` ya existen y Django no las toca (`managed=False`).
+
+> ⚠️ **Base de datos que ya tenía `auth_user`** (anterior al usuario propio): antes de `migrate`
+> hay que aplicar la "Estrategia A" descrita en [`CHANGELOG.md`](CHANGELOG.md).
 
 ## Ejecutar el proyecto
-- Desarrollo: `python manage.py runserver` (usa `config.settings.development`)
-- La API queda disponible en http://127.0.0.1:8000/api/
-- Producción: el servidor WSGI/ASGI (gunicorn, uvicorn…) usa `config/wsgi.py` / `config/asgi.py`,
-  que cargan `config.settings.production`. Hay que definir `ALLOWED_HOSTS` y `CORS_ALLOWED_ORIGINS`.
+- Desarrollo: `python manage.py runserver` (usa `config.settings.development`).
+- La API queda en http://127.0.0.1:8000/api/ y el admin en http://127.0.0.1:8000/admin/.
 
-## Endpoints disponibles
-Todos son `GET`. Cualquier otro método devuelve `403` (anónimo) o `405` (autenticado).
+## Crear nutricionistas
+No hay registro público: las cuentas las crea el administrador.
 
+1. Crear el administrador (una sola vez): `python manage.py createsuperuser`.
+2. Entrar a `/admin/` → **Cuentas → Usuarios → Añadir usuario**.
+3. Poner usuario y contraseña. Después, en la ficha, completar nombre y email.
+   **No** marcar "Es staff" para una nutricionista: el admin es solo para administradores
+   (allí se ven los pacientes de todas).
+4. Para dar de baja una cuenta, desmarcar **Activo** (no se puede borrar si tiene pacientes).
+
+## Endpoints
+
+### Autenticación (JWT)
+| Endpoint | Body | Respuesta |
+|---|---|---|
+| `POST /api/auth/token/` | `{"username", "password"}` | `200 {"access", "refresh"}` · `401` credenciales inválidas |
+| `POST /api/auth/token/refresh/` | `{"refresh"}` | `200 {"access", "refresh"}`. El refresh anterior queda invalidado |
+| `POST /api/auth/logout/` | `{"refresh"}` | `200`. El refresh queda en la blacklist |
+| `GET /api/auth/me/` | — | `200 {"id", "username", "nombre", "email"}` · `401` sin token |
+
+- Header en las peticiones autenticadas: `Authorization: Bearer <access>`.
+- El `access` dura **15 minutos** y el `refresh` **7 días**. Cada refresh se usa **una sola vez**.
+- Un token caducado o inválido da `401` en **cualquier** endpoint, incluido el catálogo público.
+
+### Catálogo (público, solo `GET`)
 | Endpoint | Filtros |
 |---|---|
 | `GET /api/alimentos/` | `grupo_id`, `poblacion`, `q`, `page` |
@@ -59,7 +105,9 @@ Todos son `GET`. Cualquier otro método devuelve `403` (anónimo) o `405` (auten
 | `GET /api/grupos/` | `poblacion`, `page` |
 | `GET /api/grupos/:id/` | — |
 
-### Filtro `poblacion`
+Otros métodos responden `401` (anónimo) o `405` (autenticado).
+
+#### Filtro `poblacion`
 Un alimento marcado `niños_y_adultos` es apto para niños y para adultos:
 
 | `?poblacion=` | Devuelve alimentos marcados como |
@@ -72,21 +120,69 @@ Un alimento marcado `niños_y_adultos` es apto para niños y para adultos:
 Un valor distinto devuelve `400`. La regla está en `POBLACIONES_EQUIVALENTES`
 (`apps/alimentos/filters.py`). En `/api/grupos/` devuelve los grupos que tienen al menos un alimento apto.
 
-### Búsqueda `q`
+#### Búsqueda `q`
 `?q=platano` busca por similitud de texto (tolera tildes faltantes y errores de escritura) y ordena del más
 parecido al menos parecido.
 
+### Pacientes y valoraciones (requieren login)
+| Endpoint | Métodos | Notas |
+|---|---|---|
+| `/api/pacientes/` | `GET`, `POST` | `?q=` (nombres, apellidos o documento) · `?activo=true` (por defecto), `false` o `todos` |
+| `/api/pacientes/:id/` | `GET`, `PUT`, `PATCH`, `DELETE` | `DELETE` archiva (`activo=false`). Se reactiva con `PATCH {"activo": true}` |
+| `/api/pacientes/:id/valoraciones/` | `GET`, `POST` | Más recientes primero. No se crean para pacientes inactivos |
+| `/api/valoraciones/:id/` | `GET`, `PUT`, `PATCH`, `DELETE` | El paciente de una valoración no se puede cambiar |
+
+- **Aislamiento:** cada nutricionista solo ve lo suyo. Un id ajeno responde `404`.
+- **Consentimiento obligatorio** (Ley 1581 de 2012): `"consentimiento_datos": true` al crear.
+  La `fecha_consentimiento` la pone el servidor.
+- Documento único por nutricionista (`CC`, `TI`, `CE`, `PA`, `RC`). Se normaliza: `1.020.304` → `1020304`.
+- `edad` e `imc` se calculan; no se envían.
+
+Ejemplo de alta de paciente:
+```json
+{
+  "nombres": "Laura", "apellidos": "Gómez",
+  "tipo_documento": "CC", "numero_documento": "1020304050",
+  "fecha_nacimiento": "1990-05-17", "sexo": "F",
+  "consentimiento_datos": true
+}
+```
+
 ### Formato de respuesta
-- Los listados están paginados de 20 en 20 y ordenados por nombre (`count`, `next`, `previous`, `results`).
-- Los valores nutricionales llegan como **texto** (`"kcal": "120.000"`) para no perder precisión decimal.
+- Los listados están paginados de 20 en 20 (`count`, `next`, `previous`, `results`).
+- Los decimales llegan como **texto** (`"kcal": "120.000"`, `"imc": "24.22"`) para no perder precisión.
   En el frontend hay que convertirlos con `Number(...)` antes de sumarlos. Si no, `"120.000" + "90.000"` concatena.
 
 ## Tests
 ```bash
-python manage.py test apps.alimentos
+python manage.py test
 ```
-Necesitan PostgreSQL. El usuario de `DB_USER` debe poder crear bases de datos. El runner
-`config/test_runner.py` crea en la base de datos de pruebas las tablas no gestionadas y la extensión `pg_trgm`.
+Necesitan PostgreSQL. El usuario de la base debe poder crear bases de datos (`neondb_owner` puede).
+El runner `config/test_runner.py` crea en la base de pruebas las tablas no gestionadas y la extensión `pg_trgm`.
+Con Neon, usar el host **directo** (ver Configuración).
+
+## Despliegue en Render + Neon
+El archivo [`render.yaml`](render.yaml) describe el servicio (plan free, región Virginia, cerca de Neon `us-east-1`).
+
+1. **En Neon, rama `production`:** si la base tiene `auth_user` (proyecto anterior al usuario propio), aplicar
+   la "Estrategia A" de `CHANGELOG.md`. Si no, el `migrate` del build falla con `InconsistentMigrationHistory`.
+2. En Render: **New → Blueprint** → elegir este repositorio. Render lee `render.yaml`.
+3. Completar las variables que pide el dashboard:
+   - `DATABASE_URL`: Neon → **Connect** → rama `production` → **Pooled connection** (host con `-pooler`).
+   - `CORS_ALLOWED_ORIGINS`: la URL del frontend en Vercel, sin barra final.
+4. El build ejecuta `pip install`, `collectstatic` y `migrate`. El arranque es `gunicorn config.wsgi:application`.
+5. Crear el administrador desde la **Shell** del servicio en Render: `python manage.py createsuperuser`
+   (en el plan free no hay Shell: crearlo en local apuntando `DATABASE_URL` a la rama `production`).
+
+Notas:
+- La versión de Python la fija `.python-version` (`3.13`).
+- `SECRET_KEY` la genera Render. Si se regenera, todos los JWT dejan de valer.
+- En el plan free el servicio "duerme" tras 15 min sin tráfico: la primera petición tarda ~1 min.
+- Verificación local de la configuración de producción:
+  ```bash
+  DJANGO_SETTINGS_MODULE=config.settings.production python manage.py check --deploy
+  # Solo debe avisar security.W004 (HSTS en 0, intencional)
+  ```
 
 ## Conexión con el frontend
 En desarrollo, el origen del frontend se configura en `config/settings/development.py`:
@@ -99,19 +195,14 @@ CORS_ALLOWED_ORIGINS = [
     'http://127.0.0.1:4321',
 ]
 ```
-En producción se define con las variables `ALLOWED_HOSTS` y `CORS_ALLOWED_ORIGINS` del `.env`.
+En producción se define con `CORS_ALLOWED_ORIGINS` (y `ALLOWED_HOSTS` si hay dominio propio).
 
 ## Notas técnicas
-- La base de datos es preexistente (`managed=False` en los modelos).
+- Las tablas del catálogo son preexistentes (`managed=False` en los modelos).
 - La restricción única de `alimentos` incluye columnas que admiten `NULL`. En PostgreSQL eso permite
   duplicados cuando alguna es `NULL`. Si es un problema, recrear la restricción con
   `UNIQUE NULLS NOT DISTINCT` (PostgreSQL 15+).
 - Análisis de errores lógicos y su estado: [`docs/ANALISIS_ERRORES_LOGICOS.md`](docs/ANALISIS_ERRORES_LOGICOS.md).
 - Historial de cambios y guía de actualización: [`CHANGELOG.md`](CHANGELOG.md).
-- Si se desea cambiar la zona horaria lo hacemos en `config/settings/base.py`, sección Internacionalización:
-  ```python
-  LANGUAGE_CODE = 'es-co'
-  TIME_ZONE = 'America/Bogota'
-  USE_I18N = True
-  USE_TZ = True
-  ```
+- Zona horaria e idioma: `config/settings/base.py`, sección Internacionalización
+  (`LANGUAGE_CODE = 'es-co'`, `TIME_ZONE = 'America/Bogota'`).
