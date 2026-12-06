@@ -72,6 +72,11 @@ DATABASES = {
         'PASSWORD': config('DB_PASSWORD'),
         'HOST': config('DB_HOST', default='localhost'),
         'PORT': config('DB_PORT', default='5432'),
+        'OPTIONS': {
+            # Bases en la nube (Neon, Supabase…) exigen SSL: usar DB_SSLMODE=require.
+            # 'prefer' intenta SSL y, si el servidor no lo ofrece, conecta sin cifrar (PostgreSQL local).
+            'sslmode': config('DB_SSLMODE', default='prefer'),
+        },
     }
 }
 
