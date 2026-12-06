@@ -242,6 +242,16 @@ class LimiteLoginTest(TestCase):
         r = self.client.post(self.TOKEN, {'password': 'x'}, format='json')
         self.assertEqual(r.status_code, 400)
 
+    def test_el_frontend_puede_leer_retry_after_por_cors(self):
+        for _ in range(3):
+            self.login('ana')
+        r = self.client.post(
+            self.TOKEN, {'username': 'ana', 'password': 'x'}, format='json',
+            REMOTE_ADDR='10.0.0.1', HTTP_ORIGIN='http://localhost:4321',
+        )
+        self.assertEqual(r.status_code, 429)
+        self.assertIn('retry-after', r['Access-Control-Expose-Headers'].lower())
+
     def test_otros_endpoints_no_tienen_este_limite(self):
         for _ in range(10):
             self.assertEqual(self.client.get('/api/grupos/').status_code, 200)

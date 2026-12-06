@@ -139,6 +139,10 @@ STORAGES = {
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
 # Configuración de Django REST Framework
+# El navegador solo deja leer al JS del frontend las cabeceras listadas aquí.
+# Retry-After: segundos de espera tras un 429 del login.
+CORS_EXPOSE_HEADERS = ['Retry-After']
+
 REST_FRAMEWORK = {
     # Quién es el usuario de cada petición:
     # - JWT: el frontend envía "Authorization: Bearer <access>".

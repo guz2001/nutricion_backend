@@ -18,6 +18,7 @@ Rama: `feature/limitar-login`.
 - Al superarlo: `429 {"detail": "Demasiados intentos de inicio de sesión. Inténtalo de nuevo en N segundos."}`
   y la cabecera `Retry-After`. Mientras dura el bloqueo, ni la contraseña correcta entra.
 - `apps/cuentas/throttles.py`, `LoginView` en `apps/cuentas/views.py`, 8 tests en `LimiteLoginTest`.
+- `CORS_EXPOSE_HEADERS = ['Retry-After']`: sin esto el JS del frontend no puede leer esa cabecera.
 - Variable `NUM_PROXIES` (vacía por defecto): cómo leer la IP real detrás de proxies.
 
 ### Limitaciones conocidas
