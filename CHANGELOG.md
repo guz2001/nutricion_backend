@@ -15,6 +15,9 @@ Rama: `feature/usuarios-pacientes`.
 |---|---|---|
 | **Base de datos** | `AUTH_USER_MODEL = 'cuentas.Usuario'`. La tabla de usuarios pasa de `auth_user` a `cuentas_usuario` | En **cada** base (rama Neon) donde se despliegue, aplicar la "Estrategia A" de abajo **antes** de `migrate`. Solo es válido si `auth_user` está vacía |
 | **Desarrolladores** | Para correr los tests contra Neon, `DB_HOST` debe ser la conexión **directa** (sin `-pooler`) | Quitar `-pooler` del host en el `.env` local |
+| **Frontend / clientes** | Una escritura anónima (`POST`/`PUT`/`PATCH`/`DELETE`) responde **`401`** en vez de `403` | Nada, salvo que se compruebe el código `403`. Sigue bloqueada igual |
+| **Frontend / clientes** | Si se envía `Authorization: Bearer <token>` con un token caducado o inválido, **cualquier** endpoint responde `401`, incluido el catálogo público | No enviar el header en el catálogo, o renovar el token antes (ver `/api/auth/token/refresh/`) |
+| **Despliegue** | Nueva dependencia `djangorestframework-simplejwt` y app `token_blacklist` | `pip install -r requirements.txt` y `python manage.py migrate` |
 
 #### Estrategia A: reinicio limpio de las tablas de usuario
 
@@ -42,8 +45,28 @@ Estado: ✅ aplicada en la rama Neon `dev`. ⏳ Pendiente en `production`.
   Las cuentas de nutricionistas se crean solo desde `/admin/` (no hay registro público).
 - `Alimento` y `GrupoAlimento` en el admin, **solo lectura** (sin añadir, cambiar ni borrar).
 - `apps/cuentas/tests.py`: usuario propio, hash de contraseña, admin y catálogo de solo lectura.
+- **Fase 2:** login con JWT (`djangorestframework-simplejwt==5.5.1`).
+
+  | Endpoint | Body | Respuesta |
+  |---|---|---|
+  | `POST /api/auth/token/` | `{"username", "password"}` | `200 {"access", "refresh"}` · `401` si las credenciales fallan |
+  | `POST /api/auth/token/refresh/` | `{"refresh"}` | `200 {"access", "refresh"}`. El refresh anterior queda invalidado |
+  | `POST /api/auth/logout/` | `{"refresh"}` | `200`. El refresh pasa a la blacklist |
+  | `GET /api/auth/me/` | — (header `Authorization: Bearer <access>`) | `200 {"id", "username", "nombre", "email"}` · `401` sin token |
+
+  - `access` dura 15 minutos y `refresh` 7 días. `ROTATE_REFRESH_TOKENS` y `BLACKLIST_AFTER_ROTATION` activos.
+  - Autenticación por JWT y también por sesión (admin y API navegable).
+  - `UPDATE_LAST_LOGIN`: el login rellena `last_login`.
+  - 17 tests nuevos en `JWTTest`.
 
 ### Pendiente
+- **Catálogo público:** `/api/alimentos/` y `/api/grupos/` siguen accesibles sin login para no romper
+  el frontend en producción. Cuando el frontend envíe el token, cambiar sus permisos a `IsAuthenticated`.
+- **Límite de intentos de login:** `/api/auth/token/` no limita intentos fallidos (fuerza bruta).
+  Añadir `ScopedRateThrottle` o similar antes de abrirlo en producción.
+- El mensaje de login fallido de simplejwt llega en inglés (`No active account found…`).
+- `apps/alimentos` no tiene migraciones en el código y `makemigrations --check` propone crear una
+  `0001`. **No** se debe generar sin revisar: `django_migrations` ya tiene un `alimentos.0001` antiguo.
 - `alimentos_guardados` (0 filas) y su registro `alimentos.0001` en `django_migrations` son restos de
   un modelo `AlimentoGuardado` que ya no existe en el código. Decidir si se eliminan.
 - `django_content_type` conserva la fila `auth.user` y sus permisos, que ya no se usan. Son inofensivos.
