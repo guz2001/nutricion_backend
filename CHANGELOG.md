@@ -15,6 +15,15 @@ Rama: `feature/usuarios-pacientes`.
 |---|---|---|
 | **Base de datos** | `AUTH_USER_MODEL = 'cuentas.Usuario'`. La tabla de usuarios pasa de `auth_user` a `cuentas_usuario` | En **cada** base (rama Neon) donde se despliegue, aplicar la "Estrategia A" de abajo **antes** de `migrate`. Solo es válido si `auth_user` está vacía |
 | **Desarrolladores** | Para correr los tests contra Neon, `DB_HOST` debe ser la conexión **directa** (sin `-pooler`) | Quitar `-pooler` del host en el `.env` local |
+| **Frontend / clientes** | Una escritura anónima (`POST`/`PUT`/`PATCH`/`DELETE`) responde **`401`** en vez de `403` | Nada, salvo que se compruebe el código `403`. Sigue bloqueada igual |
+| **Frontend / clientes** | Si se envía `Authorization: Bearer <token>` con un token caducado o inválido, **cualquier** endpoint responde `401`, incluido el catálogo público | No enviar el header en el catálogo, o renovar el token antes (ver `/api/auth/token/refresh/`) |
+| **Despliegue** | Nueva dependencia `djangorestframework-simplejwt` y app `token_blacklist` | `pip install -r requirements.txt` y `python manage.py migrate` |
+| **Despliegue** | Nuevas dependencias `gunicorn`, `whitenoise` y `dj-database-url` | `pip install -r requirements.txt` |
+| **Despliegue** | Si existe `DATABASE_URL`, **tiene prioridad** sobre las `DB_*` y exige SSL | No definirla en local si se usa PostgreSQL sin SSL |
+| **Despliegue** | Producción guarda los estáticos con manifest (WhiteNoise) | Ejecutar `collectstatic` antes de arrancar. Sin él, el admin da error 500 |
+| **Despliegue** | `ALLOWED_HOSTS` ya no es obligatoria en producción. En Render se añade `RENDER_EXTERNAL_HOSTNAME` | Fuera de Render, definirla igualmente: vacía significa que todas las peticiones dan `400` |
+| **Despliegue** | Primer despliegue sobre una base con `auth_user` | Aplicar la "Estrategia A" en esa base **antes** del build de Render, que ejecuta `migrate` |
+| **Frontend** | Nuevos endpoints `/api/auth/*`, `/api/pacientes/*` y `/api/valoraciones/*` | Nada para lo existente. Ver README → "Endpoints" para usarlos |
 
 #### Estrategia A: reinicio limpio de las tablas de usuario
 
@@ -35,15 +44,88 @@ COMMIT;
 Sin el `DELETE` de `django_migrations`, `migrate` falla con `InconsistentMigrationHistory`:
 `admin.0001` figuraría aplicada antes que su nueva dependencia `cuentas.0001`.
 
-Estado: ✅ aplicada en la rama Neon `dev`. ⏳ Pendiente en `production`.
+Estado: ✅ aplicada en la rama Neon `dev`. ⏳ Pendiente en `production`: hacerlo **antes** del
+primer despliegue en Render, porque su build ejecuta `migrate`.
 
 ### Añadido
 - **Fase 1:** app `apps/cuentas` con `Usuario(AbstractUser)`, registrado en el admin con `UserAdmin`.
   Las cuentas de nutricionistas se crean solo desde `/admin/` (no hay registro público).
 - `Alimento` y `GrupoAlimento` en el admin, **solo lectura** (sin añadir, cambiar ni borrar).
 - `apps/cuentas/tests.py`: usuario propio, hash de contraseña, admin y catálogo de solo lectura.
+- **Fase 2:** login con JWT (`djangorestframework-simplejwt==5.5.1`).
+
+  | Endpoint | Body | Respuesta |
+  |---|---|---|
+  | `POST /api/auth/token/` | `{"username", "password"}` | `200 {"access", "refresh"}` · `401` si las credenciales fallan |
+  | `POST /api/auth/token/refresh/` | `{"refresh"}` | `200 {"access", "refresh"}`. El refresh anterior queda invalidado |
+  | `POST /api/auth/logout/` | `{"refresh"}` | `200`. El refresh pasa a la blacklist |
+  | `GET /api/auth/me/` | — (header `Authorization: Bearer <access>`) | `200 {"id", "username", "nombre", "email"}` · `401` sin token |
+
+  - `access` dura 15 minutos y `refresh` 7 días. `ROTATE_REFRESH_TOKENS` y `BLACKLIST_AFTER_ROTATION` activos.
+  - Autenticación por JWT y también por sesión (admin y API navegable).
+  - `UPDATE_LAST_LOGIN`: el login rellena `last_login`.
+  - 17 tests nuevos en `JWTTest`.
+- **Fase 3:** app `apps/pacientes` con `Paciente` y `Valoracion`. Todos los endpoints exigen login.
+
+  | Endpoint | Métodos | Notas |
+  |---|---|---|
+  | `/api/pacientes/` | `GET`, `POST` | Filtros: `?q=` (nombres, apellidos o documento) y `?activo=true` (por defecto), `false` o `todos` |
+  | `/api/pacientes/{id}/` | `GET`, `PUT`, `PATCH`, `DELETE` | `DELETE` = borrado lógico (`activo=false`). Se reactiva con `PATCH {"activo": true}` |
+  | `/api/pacientes/{id}/valoraciones/` | `GET`, `POST` | Más recientes primero. No se crean si el paciente está inactivo (`400`) |
+  | `/api/valoraciones/{id}/` | `GET`, `PUT`, `PATCH`, `DELETE` | `paciente` es de solo lectura: una valoración no se puede mover a otro paciente |
+
+  **Aislamiento entre nutricionistas:** `get_queryset()` filtra por `nutricionista=request.user`
+  (valoraciones: `paciente__nutricionista=request.user`). Un id ajeno responde `404`, no `403`.
+  `nutricionista` no forma parte del serializer: lo asigna `perform_create`.
+
+  **Reglas de datos:**
+  - `consentimiento_datos=true` es obligatorio al crear (Ley 1581 de 2012). Además hay un `CheckConstraint`
+    en la BD. `fecha_consentimiento` la pone el servidor y no se puede retirar el consentimiento por la API.
+  - Documento único por (`nutricionista`, `tipo_documento`, `numero_documento`), incluidos los inactivos.
+    Se normaliza (`1.020.304-050` → `1020304050`). CC, TI y RC: solo dígitos. CE y PA: letras y números.
+  - Fechas: ni nacimiento ni valoración en el futuro. Una valoración no puede ser anterior al nacimiento.
+  - Rangos: peso 0,5–400 kg · talla 30–250 cm · cintura 20–250 cm.
+  - `edad` (años cumplidos) e `imc` (2 decimales, `null` si falta peso o talla) se calculan, no se guardan.
+  - Orden de pacientes con la collation `es-x-icu` (tildes y Ñ como en un diccionario español).
+  - 52 tests nuevos en `apps/pacientes/tests.py` (13 de aislamiento).
+- **Fase 4:** preparación del despliegue en Render + Neon.
+  - `gunicorn==27.0.1`, `whitenoise==6.12.0` y `dj-database-url==3.1.2` (los dos últimos declaran soporte para Django 6).
+  - `DATABASE_URL` (con `ssl_require=True`) y, si no existe, las `DB_*`. `CONN_MAX_AGE` configurable,
+    con `CONN_HEALTH_CHECKS` cuando es mayor que 0.
+  - Con un host `-pooler` (PgBouncer en modo transaction) se activa `DISABLE_SERVER_SIDE_CURSORS=True`.
+  - `WhiteNoiseMiddleware`. `STORAGES` con manifest comprimido solo en producción; en desarrollo y
+    tests se usa el almacenamiento normal, porque el manifest exige `collectstatic`.
+  - `render.yaml` (plan free, región Virginia): build `pip install` + `collectstatic` + `migrate`,
+    arranque `gunicorn config.wsgi:application`. `DJANGO_SETTINGS_MODULE` apunta a producción en el
+    build, porque `manage.py` usa desarrollo por defecto.
+  - `.python-version` = `3.13`. No se usa `PYTHON_VERSION`, porque Render la exige con el parche completo.
+  - `.env.example` y `README.md` actualizados: endpoints, alta de nutricionistas, Windows y Render.
+  - El host de ngrok ya se había quitado de `development.py` en `7ac65e7`.
 
 ### Pendiente
+- **Migraciones en el build:** `preDeployCommand` (lo recomendado por Render) solo existe en planes de pago.
+  Al cambiar de plan, mover `migrate` allí.
+- **Crear el superusuario en producción:** el plan free de Render no tiene Shell. Hacerlo en local con
+  `DATABASE_URL` apuntando a la rama `production`.
+- **HSTS:** `SECURE_HSTS_SECONDS=0` (`security.W004`). Subirlo cuando HTTPS sea estable.
+- **Catálogo público:** `/api/alimentos/` y `/api/grupos/` siguen accesibles sin login para no romper
+  el frontend en producción. Cuando el frontend envíe el token, cambiar sus permisos a `IsAuthenticated`.
+- **Límite de intentos de login:** `/api/auth/token/` no limita intentos fallidos (fuerza bruta).
+  Añadir `ScopedRateThrottle` o similar antes de abrirlo en producción.
+- El mensaje de login fallido de simplejwt llega en inglés (`No active account found…`).
+- `apps/alimentos` no tiene migraciones en el código y `makemigrations --check` propone crear una
+  `0001`. **No** se debe generar sin revisar: `django_migrations` ya tiene un `alimentos.0001` antiguo.
+- **Orden del catálogo:** la BD usa la collation `C`, así que `/api/alimentos/` ordena "Ñame" o
+  "Ácido…" después de la "Z". Se puede aplicar `Collate('nombre', 'es-x-icu')` como en pacientes,
+  pero cambia el orden que ve el frontend: decidir antes.
+- **Búsqueda sin tildes en pacientes:** `?q=perez` no encuentra "Pérez". Requiere la extensión
+  `unaccent` o búsqueda por trigramas.
+- **IMC en menores de 18 años:** se devuelve el valor, pero su interpretación requiere percentiles o
+  puntaje Z de la OMS según edad y sexo.
+- **Consentimiento de menores (TI, RC):** lo otorga el representante legal. Falta un campo
+  "otorgado por" si se requiere como evidencia.
+- **Revocación formal del consentimiento:** hoy se desactiva al paciente. Si hace falta un proceso
+  formal (fecha de revocación, supresión de datos), diseñarlo aparte.
 - `alimentos_guardados` (0 filas) y su registro `alimentos.0001` en `django_migrations` son restos de
   un modelo `AlimentoGuardado` que ya no existe en el código. Decidir si se eliminan.
 - `django_content_type` conserva la fila `auth.user` y sus permisos, que ya no se usan. Son inofensivos.

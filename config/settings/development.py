@@ -9,6 +9,11 @@ from .base import *
 # NUNCA debe ser True en producción
 DEBUG = True
 
+# WhiteNoise en modo desarrollo: busca los estáticos en cada app (no hace falta collectstatic)
+# y no avisa "No directory at: staticfiles/" en runserver ni en los tests (que corren con DEBUG=False).
+WHITENOISE_AUTOREFRESH = True
+WHITENOISE_USE_FINDERS = True
+
 # En desarrollo permitimos cualquier host local
 ALLOWED_HOSTS = ['localhost', '127.0.0.1']
 

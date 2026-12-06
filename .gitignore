@@ -22,6 +22,11 @@ Thumbs.db
 # VS Code
 .vscode/
 
+# Archivos temporales de editores (vim, nano, emacs)
+*.swp
+*.swo
+*~
+
 # Logs
 *.log
 

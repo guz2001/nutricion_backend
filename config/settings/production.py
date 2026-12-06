@@ -11,7 +11,20 @@ from .base import *  # noqa: F401,F403
 DEBUG = False
 
 # Solo los dominios reales del servidor, separados por coma: "api.midominio.com,www.midominio.com"
-ALLOWED_HOSTS = config('ALLOWED_HOSTS', cast=Csv())
+# Puede quedar vacío en Render (ver RENDER_EXTERNAL_HOSTNAME). Vacío y fuera de Render → todo 400.
+ALLOWED_HOSTS = config('ALLOWED_HOSTS', default='', cast=Csv())
+# Render define RENDER_EXTERNAL_HOSTNAME (p. ej. "nutricion-backend.onrender.com"): se añade solo.
+RENDER_EXTERNAL_HOSTNAME = config('RENDER_EXTERNAL_HOSTNAME', default='')
+if RENDER_EXTERNAL_HOSTNAME and RENDER_EXTERNAL_HOSTNAME not in ALLOWED_HOSTS:
+    ALLOWED_HOSTS.append(RENDER_EXTERNAL_HOSTNAME)
+
+# Archivos estáticos: WhiteNoise los comprime (gzip/brotli) y les añade un hash al nombre
+# (admin.4f3a9c.css), así el navegador puede guardarlos en caché "para siempre".
+# Requiere `collectstatic` antes de arrancar (lo hace el build de render.yaml).
+STORAGES = {
+    'default': {'BACKEND': 'django.core.files.storage.FileSystemStorage'},
+    'staticfiles': {'BACKEND': 'whitenoise.storage.CompressedManifestStaticFilesStorage'},
+}
 
 # Orígenes del frontend que pueden consumir la API: "https://midominio.com"
 CORS_ALLOWED_ORIGINS = config('CORS_ALLOWED_ORIGINS', cast=Csv())

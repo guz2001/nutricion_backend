@@ -1,0 +1,42 @@
+# Blueprint de Render: https://render.com/docs/blueprint-spec
+# Crea el servicio desde el dashboard: New → Blueprint → este repositorio.
+#
+# Versión de Python: la fija el archivo .python-version (3.13 → último parche).
+# No se usa PYTHON_VERSION porque Render la exige con parche completo (p. ej. 3.13.5).
+#
+# ⚠️ ANTES DEL PRIMER DESPLIEGUE contra la rama "production" de Neon, aplicar allí la
+# "Estrategia A" de CHANGELOG.md. Si no, `migrate` falla con InconsistentMigrationHistory
+# y el build se detiene (no se pierden datos, pero no despliega).
+services:
+  - type: web
+    name: nutricion-backend
+    runtime: python
+    plan: free
+    region: virginia          # Neon está en AWS us-east-1 (Virginia): menos latencia
+    branch: main
+    # migrate va en el build porque preDeployCommand solo existe en planes de pago.
+    buildCommand: pip install -r requirements.txt && python manage.py collectstatic --noinput && python manage.py migrate
+    # gunicorn escucha en 0.0.0.0:$PORT (Render define PORT).
+    startCommand: gunicorn config.wsgi:application
+    envVars:
+      # manage.py usa development por defecto: sin esto, collectstatic y migrate del build
+      # correrían con la configuración de desarrollo.
+      - key: DJANGO_SETTINGS_MODULE
+        value: config.settings.production
+      - key: SECRET_KEY
+        generateValue: true   # Render genera un valor aleatorio. Si cambia, todos los JWT caducan.
+      # Neon → Connect → rama production → "Pooled connection". Se pide en el dashboard.
+      - key: DATABASE_URL
+        sync: false
+      # URL del frontend en Vercel, p. ej. https://nutriconsulta.vercel.app (varias: separadas por coma)
+      - key: CORS_ALLOWED_ORIGINS
+        sync: false
+      # Dominios propios adicionales. El de Render (*.onrender.com) se añade solo.
+      - key: ALLOWED_HOSTS
+        value: ""
+      - key: CONN_MAX_AGE
+        value: 60
+      - key: SECURE_HSTS_SECONDS
+        value: 0              # subir (p. ej. 3600) cuando HTTPS esté estable
+      - key: WEB_CONCURRENCY
+        value: 2              # procesos de gunicorn; el plan free tiene 512 MB

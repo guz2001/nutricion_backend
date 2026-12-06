@@ -55,8 +55,9 @@ class SoloLecturaTest(BaseAPITest):
         ]
 
     def test_anonimo_no_puede_escribir(self):
-        # 403: el permiso global IsAuthenticatedOrReadOnly lo rechaza primero.
-        self.assertEqual(self.intentar_escrituras(), [403] * 4)
+        # El permiso global IsAuthenticatedOrReadOnly lo rechaza primero. Es 401 (no 403)
+        # porque la primera autenticación es JWT, que responde con "WWW-Authenticate: Bearer".
+        self.assertEqual(self.intentar_escrituras(), [401] * 4)
         self.arroz.refresh_from_db()
         self.assertEqual(self.arroz.kcal, 100)
 
