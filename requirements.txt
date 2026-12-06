@@ -6,3 +6,7 @@ django-filter==26.2
 django-cors-headers==4.9.0
 python-decouple==3.8
 psycopg2-binary==2.9.12
+# Login JWT. 5.5.1 declara soporte hasta Django 5.2; con Django 6.0.6 se verificó con los
+# tests de apps/cuentas (login, refresh con rotación, blacklist y logout).
+djangorestframework-simplejwt==5.5.1
+PyJWT==2.15.1  # dependencia de simplejwt; fijada por ser la librería que firma los tokens

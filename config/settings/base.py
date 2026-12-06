@@ -3,6 +3,7 @@ Configuración base de Django — compartida por todos los entornos.
 Importada por development.py y production.py.
 """
 
+from datetime import timedelta
 from pathlib import Path
 from decouple import config
 
@@ -28,6 +29,7 @@ INSTALLED_APPS = [
     'rest_framework',
     'corsheaders',
     'django_filters',
+    'rest_framework_simplejwt.token_blacklist',  # tablas para invalidar refresh tokens (logout/rotación)
     'apps.alimentos',
     'apps.cuentas',
 ]
@@ -100,6 +102,13 @@ DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
 # Configuración de Django REST Framework
 REST_FRAMEWORK = {
+    # Quién es el usuario de cada petición:
+    # - JWT: el frontend envía "Authorization: Bearer <access>".
+    # - Sesión: la cookie del admin; permite usar la API navegable tras entrar en /admin/.
+    'DEFAULT_AUTHENTICATION_CLASSES': [
+        'rest_framework_simplejwt.authentication.JWTAuthentication',
+        'rest_framework.authentication.SessionAuthentication',
+    ],
     # Los filtros (grupo_id, poblacion, q) viven en apps/alimentos/filters.py
     'DEFAULT_FILTER_BACKENDS': [
         'django_filters.rest_framework.DjangoFilterBackend',
@@ -114,6 +123,21 @@ REST_FRAMEWORK = {
     # Los Decimal se envían como texto ("120.000") para no perder precisión.
     # El frontend debe convertirlos (Number/parseFloat) antes de sumar.
     'COERCE_DECIMAL_TO_STRING': True,
+}
+
+# Tokens JWT (djangorestframework-simplejwt). Se firman con SECRET_KEY:
+# si cambia SECRET_KEY, todos los tokens emitidos dejan de valer.
+SIMPLE_JWT = {
+    # access: corto, viaja en cada petición. Si se filtra, caduca pronto.
+    'ACCESS_TOKEN_LIFETIME': timedelta(minutes=15),
+    # refresh: solo sirve para pedir un access nuevo; la sesión dura como máximo 7 días sin actividad.
+    'REFRESH_TOKEN_LIFETIME': timedelta(days=7),
+    # Cada refresh devuelve un refresh NUEVO y el anterior queda en la blacklist:
+    # un refresh robado solo sirve una vez.
+    'ROTATE_REFRESH_TOKENS': True,
+    'BLACKLIST_AFTER_ROTATION': True,
+    'UPDATE_LAST_LOGIN': True,  # rellena last_login al iniciar sesión (visible en el admin)
+    'AUTH_HEADER_TYPES': ('Bearer',),
 }
 
 # Los modelos son managed=False: este runner crea sus tablas en la BD de pruebas.
