@@ -7,6 +7,7 @@ from apps.pacientes.serializers import normalizar_documento
 
 class PacienteFilter(django_filters.FilterSet):
     # ?q=ana ruiz → cada palabra debe aparecer en nombres, apellidos o documento.
+    # Ignora tildes y mayúsculas: "maria" encuentra "María" y "nunez" encuentra "Núñez".
     q = django_filters.CharFilter(method='buscar')
     # ?activo=true (por defecto) | false | todos. Otro valor → 400.
     activo = django_filters.ChoiceFilter(
@@ -20,9 +21,11 @@ class PacienteFilter(django_filters.FilterSet):
 
     def buscar(self, queryset, name, value):
         for palabra in value.split():
+            # __unaccent (extensión unaccent de PostgreSQL, migración 0002) quita las tildes
+            # a los dos lados de la comparación: UPPER(UNACCENT(nombres)) LIKE UPPER(UNACCENT('%maria%')).
             queryset = queryset.filter(
-                Q(nombres__icontains=palabra)
-                | Q(apellidos__icontains=palabra)
+                Q(nombres__unaccent__icontains=palabra)
+                | Q(apellidos__unaccent__icontains=palabra)
                 | Q(numero_documento__icontains=normalizar_documento(palabra))
             )
         return queryset

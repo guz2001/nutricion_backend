@@ -5,6 +5,32 @@ Las referencias `#N` apuntan a los hallazgos de [`docs/ANALISIS_ERRORES_LOGICOS.
 
 ---
 
+## [Sin publicar] — Búsqueda de pacientes sin tildes
+
+Rama: `feature/busqueda-sin-tildes` (sale de `feature/usuarios-pacientes`).
+
+### Cambiado
+- `?q=` en `/api/pacientes/` ignora tildes y mayúsculas: `maria` encuentra "María" y `nunez` encuentra "Núñez".
+  Usa el lookup `__unaccent` de Django sobre `nombres` y `apellidos` (el documento no lo necesita).
+
+### Añadido
+- Migración `pacientes.0002_extension_unaccent`: `CREATE EXTENSION IF NOT EXISTS unaccent`. No toca tablas.
+- `django.contrib.postgres` en `INSTALLED_APPS` (necesario para `__unaccent`).
+- Test `test_busqueda_ignora_tildes_y_mayusculas`.
+
+### Qué hacer al actualizar
+| Quién | Qué hacer |
+|---|---|
+| **Despliegue** | `python manage.py migrate` (el build de Render ya lo hace). El usuario de la BD debe poder crear extensiones; `neondb_owner` puede |
+| **Frontend** | Nada. El parámetro `?q=` es el mismo |
+
+Estado: ✅ migración aplicada en la rama Neon `dev`.
+
+Nota: la búsqueda no usa índice (`UNACCENT` sobre cada fila). Es suficiente para los pacientes de una
+nutricionista. Si algún día hay decenas de miles, crear un índice de expresión con una función `IMMUTABLE`.
+
+---
+
 ## [Sin publicar] — Usuarios y pacientes
 
 Rama: `feature/usuarios-pacientes`.
@@ -118,8 +144,7 @@ primer despliegue en Render, porque su build ejecuta `migrate`.
 - **Orden del catálogo:** la BD usa la collation `C`, así que `/api/alimentos/` ordena "Ñame" o
   "Ácido…" después de la "Z". Se puede aplicar `Collate('nombre', 'es-x-icu')` como en pacientes,
   pero cambia el orden que ve el frontend: decidir antes.
-- **Búsqueda sin tildes en pacientes:** `?q=perez` no encuentra "Pérez". Requiere la extensión
-  `unaccent` o búsqueda por trigramas.
+- ~~**Búsqueda sin tildes en pacientes**~~ → resuelto en `feature/busqueda-sin-tildes`.
 - **IMC en menores de 18 años:** se devuelve el valor, pero su interpretación requiere percentiles o
   puntaje Z de la OMS según edad y sexo.
 - **Consentimiento de menores (TI, RC):** lo otorga el representante legal. Falta un campo
