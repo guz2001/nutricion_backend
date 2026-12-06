@@ -5,6 +5,39 @@ Las referencias `#N` apuntan a los hallazgos de [`docs/ANALISIS_ERRORES_LOGICOS.
 
 ---
 
+## Despliegue en producción — 2026-12-06
+
+- **API:** https://nutricion-backend-xq3n.onrender.com (Render, plan free, Blueprint `nutriconsulta`, rama `main`).
+- **Base de datos:** Neon, rama `production`, por el pooler.
+- **Frontend:** https://nutriconsulta-zeta.vercel.app, con `PUBLIC_API_URL` apuntando a la API nueva.
+
+### Pasos ejecutados
+1. Diagnóstico de solo lectura en `production`: `auth_user`, `django_admin_log` y `django_session` vacías.
+2. **Estrategia A** aplicada (ver más abajo) y `migrate`: 18 migraciones (usuarios, admin, pacientes con
+   `unaccent`, token_blacklist). Catálogo intacto: 553 alimentos y 14 grupos.
+3. Blueprint de Render. El primer build falló por `corsheaders.E014`: `CORS_ALLOWED_ORIGINS` tenía una `/` final.
+   Se corrigió la variable y el segundo build terminó bien (`No migrations to apply`).
+4. Comprobado en la URL pública: catálogo `200`, pacientes sin token `401`, `http` → `https`, admin con
+   estilos, CORS para el dominio de Vercel.
+
+### Corregido después (rama `chore/post-despliegue`)
+- `config/settings/limpieza.py`: producción quita la `/` final de `CORS_ALLOWED_ORIGINS` y acepta una URL
+  completa por error en `ALLOWED_HOSTS` (`https://dominio/` → `dominio`). Así, un error de escritura en el
+  panel ya no hace fallar el build.
+- `config/tests.py`: 3 tests, uno de ellos carga la configuración de producción con los valores mal escritos de este despliegue.
+
+### Pendiente tras el despliegue
+- **Backend antiguo `nutricion-backend-6lyz.onrender.com`** (rama `pruebas-backend`, del 20 de septiembre): el
+  frontend lo usaba hasta hoy y escribió 1 fila en `alimentos_guardados`. Suspenderlo en Render. Su login ya
+  no funciona, porque `auth_user` se eliminó.
+- **`alimentos_guardados`** tiene 1 fila en `production`. El backend nuevo no usa esa tabla. Decidir si se conserva.
+- **Crear el superusuario de producción** desde local (`DB_HOST` = host directo de `production` + `createsuperuser`).
+- **Dominios de preview de Vercel** (`nutriconsulta-<hash>-…vercel.app`) no están en CORS: las miniaturas y
+  previews muestran "No pudimos conectar". Si se necesitan, usar `CORS_ALLOWED_ORIGIN_REGEXES`.
+- Plan free: el servicio duerme tras 15 min sin tráfico (la primera petición tarda unos 50 s).
+
+---
+
 ## [Sin publicar] — Búsqueda de pacientes sin tildes
 
 Rama: `feature/busqueda-sin-tildes` (sale de `feature/usuarios-pacientes`).
@@ -24,7 +57,7 @@ Rama: `feature/busqueda-sin-tildes` (sale de `feature/usuarios-pacientes`).
 | **Despliegue** | `python manage.py migrate` (el build de Render ya lo hace). El usuario de la BD debe poder crear extensiones; `neondb_owner` puede |
 | **Frontend** | Nada. El parámetro `?q=` es el mismo |
 
-Estado: ✅ migración aplicada en la rama Neon `dev`.
+Estado: ✅ migración aplicada en las ramas Neon `dev` y `production`.
 
 Nota: la búsqueda no usa índice (`UNACCENT` sobre cada fila). Es suficiente para los pacientes de una
 nutricionista. Si algún día hay decenas de miles, crear un índice de expresión con una función `IMMUTABLE`.
@@ -70,8 +103,8 @@ COMMIT;
 Sin el `DELETE` de `django_migrations`, `migrate` falla con `InconsistentMigrationHistory`:
 `admin.0001` figuraría aplicada antes que su nueva dependencia `cuentas.0001`.
 
-Estado: ✅ aplicada en la rama Neon `dev`. ⏳ Pendiente en `production`: hacerlo **antes** del
-primer despliegue en Render, porque su build ejecuta `migrate`.
+Estado: ✅ aplicada en la rama Neon `dev` (2026-12-05) y en `production` (2026-12-06, antes del primer
+despliegue en Render).
 
 ### Añadido
 - **Fase 1:** app `apps/cuentas` con `Usuario(AbstractUser)`, registrado en el admin con `UserAdmin`.

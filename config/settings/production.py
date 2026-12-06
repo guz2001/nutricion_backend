@@ -7,12 +7,14 @@ Todo lo que depende del despliegue se lee del entorno (.env o variables del serv
 from decouple import Csv, config
 
 from .base import *  # noqa: F401,F403
+from .limpieza import limpiar_hosts, limpiar_origenes
 
 DEBUG = False
 
 # Solo los dominios reales del servidor, separados por coma: "api.midominio.com,www.midominio.com"
 # Puede quedar vacío en Render (ver RENDER_EXTERNAL_HOSTNAME). Vacío y fuera de Render → todo 400.
-ALLOWED_HOSTS = config('ALLOWED_HOSTS', default='', cast=Csv())
+# limpiar_hosts tolera "https://dominio/" escrito por error en el panel.
+ALLOWED_HOSTS = limpiar_hosts(config('ALLOWED_HOSTS', default='', cast=Csv()))
 # Render define RENDER_EXTERNAL_HOSTNAME (p. ej. "nutricion-backend.onrender.com"): se añade solo.
 RENDER_EXTERNAL_HOSTNAME = config('RENDER_EXTERNAL_HOSTNAME', default='')
 if RENDER_EXTERNAL_HOSTNAME and RENDER_EXTERNAL_HOSTNAME not in ALLOWED_HOSTS:
@@ -27,7 +29,8 @@ STORAGES = {
 }
 
 # Orígenes del frontend que pueden consumir la API: "https://midominio.com"
-CORS_ALLOWED_ORIGINS = config('CORS_ALLOWED_ORIGINS', cast=Csv())
+# limpiar_origenes quita la "/" final, que hace fallar el arranque (corsheaders.E014).
+CORS_ALLOWED_ORIGINS = limpiar_origenes(config('CORS_ALLOWED_ORIGINS', cast=Csv()))
 
 # --- HTTPS ---
 # Si hay un proxy inverso (nginx, ngrok, balanceador) que termina TLS, debe enviar
