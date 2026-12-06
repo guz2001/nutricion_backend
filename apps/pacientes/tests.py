@@ -8,6 +8,7 @@ from decimal import Decimal
 from unittest import mock
 
 from django.contrib.auth import get_user_model
+from django.core.cache import cache
 from django.db import IntegrityError, transaction
 from django.test import TestCase
 from django.utils import timezone
@@ -64,6 +65,7 @@ class BasePacientesTest(TestCase):
         cls.paciente_bea = crear_paciente(cls.bea, nombres='Diana', apellidos='Mora', numero_documento='901')
 
     def setUp(self):
+        cache.clear()  # contadores del límite de login (un test de aislamiento hace login real)
         self.client = APIClient()
 
     def como(self, usuario):
