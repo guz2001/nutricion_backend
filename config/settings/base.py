@@ -161,6 +161,16 @@ REST_FRAMEWORK = {
     # Los Decimal se envían como texto ("120.000") para no perder precisión.
     # El frontend debe convertirlos (Number/parseFloat) antes de sumar.
     'COERCE_DECIMAL_TO_STRING': True,
+    # Límite de intentos de login (apps/cuentas/throttles.py). Formato "N/periodo":
+    # periodo = s, min, h o d. Superarlo → 429 con la cabecera Retry-After.
+    'DEFAULT_THROTTLE_RATES': {
+        'login_ip': config('LOGIN_RATE_IP', default='20/min'),
+        'login_usuario': config('LOGIN_RATE_USUARIO', default='10/h'),
+    },
+    # Cuántos proxies hay delante de Django y añaden su IP a X-Forwarded-For.
+    # Vacío: se usa la cabecera completa como identificador (seguro, pero un atacante puede
+    # variarla para esquivar el límite por IP; el límite por usuario no se ve afectado).
+    'NUM_PROXIES': config('NUM_PROXIES', default='', cast=lambda v: int(v) if v else None),
 }
 
 # Tokens JWT (djangorestframework-simplejwt). Se firman con SECRET_KEY:

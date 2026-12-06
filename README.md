@@ -90,7 +90,7 @@ No hay registro público: las cuentas las crea el administrador.
 ### Autenticación (JWT)
 | Endpoint | Body | Respuesta |
 |---|---|---|
-| `POST /api/auth/token/` | `{"username", "password"}` | `200 {"access", "refresh"}` · `401` credenciales inválidas |
+| `POST /api/auth/token/` | `{"username", "password"}` | `200 {"access", "refresh"}` · `401` credenciales inválidas · `429` demasiados intentos (cabecera `Retry-After`) |
 | `POST /api/auth/token/refresh/` | `{"refresh"}` | `200 {"access", "refresh"}`. El refresh anterior queda invalidado |
 | `POST /api/auth/logout/` | `{"refresh"}` | `200`. El refresh queda en la blacklist |
 | `GET /api/auth/me/` | — | `200 {"id", "username", "nombre", "email"}` · `401` sin token |

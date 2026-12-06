@@ -4,8 +4,9 @@ Ejecutar con:  python manage.py test apps.cuentas
 """
 
 from django.conf import settings
+from django.core.cache import cache
 from django.contrib.auth import get_user_model
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.utils import timezone
 from rest_framework.test import APIClient
 
@@ -84,6 +85,7 @@ class JWTTest(TestCase):
         )
 
     def setUp(self):
+        cache.clear()  # los contadores del límite de login viven en la caché
         self.client = APIClient()
 
     def login(self, username='ana', password='clave-segura-123'):
@@ -175,3 +177,71 @@ class JWTTest(TestCase):
     def test_catalogo_con_token_valido_tambien_responde(self):
         self.con_token(self.login().json()['access'])
         self.assertEqual(self.client.get('/api/alimentos/').status_code, 200)
+
+
+TASAS_PRUEBA = {'login_ip': '6/min', 'login_usuario': '3/min'}
+
+
+@override_settings(REST_FRAMEWORK={**settings.REST_FRAMEWORK, 'DEFAULT_THROTTLE_RATES': TASAS_PRUEBA})
+class LimiteLoginTest(TestCase):
+    """Límite de intentos en /api/auth/token/ (por usuario y por IP)."""
+
+    TOKEN = '/api/auth/token/'
+
+    @classmethod
+    def setUpTestData(cls):
+        Usuario.objects.create_user('ana', password='clave-segura-123')
+        Usuario.objects.create_user('bea', password='clave-segura-123')
+
+    def setUp(self):
+        cache.clear()
+        self.addCleanup(cache.clear)  # no dejar contadores llenos para otros tests
+        self.client = APIClient()
+
+    def login(self, username, password='mala', ip='10.0.0.1'):
+        return self.client.post(
+            self.TOKEN, {'username': username, 'password': password}, format='json', REMOTE_ADDR=ip,
+        )
+
+    def test_tras_superar_el_limite_por_usuario_da_429_en_espanol_con_retry_after(self):
+        for _ in range(3):
+            self.assertEqual(self.login('ana').status_code, 401)
+        r = self.login('ana')
+        self.assertEqual(r.status_code, 429)
+        self.assertIn('Demasiados intentos de inicio de sesión', r.json()['detail'])
+        self.assertGreater(int(r['Retry-After']), 0)
+
+    def test_bloqueado_ni_siquiera_la_contrasena_correcta_entra(self):
+        for _ in range(3):
+            self.login('ana')
+        self.assertEqual(self.login('ana', password='clave-segura-123').status_code, 429)
+
+    def test_el_limite_por_usuario_vale_aunque_cambie_la_ip(self):
+        for i in range(3):
+            self.login('ana', ip=f'10.0.0.{i + 1}')
+        self.assertEqual(self.login('ana', ip='10.0.0.99').status_code, 429)
+
+    def test_el_usuario_no_distingue_mayusculas_ni_espacios(self):
+        for nombre in ('ana', 'ANA', ' Ana '):
+            self.login(nombre)
+        self.assertEqual(self.login('ana').status_code, 429)
+
+    def test_el_bloqueo_de_un_usuario_no_afecta_a_otro(self):
+        for _ in range(3):
+            self.login('ana', ip='10.0.0.1')
+        self.assertEqual(self.login('bea', password='clave-segura-123', ip='10.0.0.2').status_code, 200)
+
+    def test_limite_por_ip_aunque_se_prueben_usuarios_distintos(self):
+        for i in range(6):
+            self.assertEqual(self.login(f'usuario{i}').status_code, 401)
+        self.assertEqual(self.login('otro-mas').status_code, 429)
+        # Otra IP sigue pudiendo entrar.
+        self.assertEqual(self.login('bea', password='clave-segura-123', ip='10.0.0.2').status_code, 200)
+
+    def test_sin_username_no_cuenta_por_usuario_y_responde_400(self):
+        r = self.client.post(self.TOKEN, {'password': 'x'}, format='json')
+        self.assertEqual(r.status_code, 400)
+
+    def test_otros_endpoints_no_tienen_este_limite(self):
+        for _ in range(10):
+            self.assertEqual(self.client.get('/api/grupos/').status_code, 200)

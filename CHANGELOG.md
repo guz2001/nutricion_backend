@@ -5,6 +5,38 @@ Las referencias `#N` apuntan a los hallazgos de [`docs/ANALISIS_ERRORES_LOGICOS.
 
 ---
 
+## [Sin publicar] — Límite de intentos de login
+
+Rama: `feature/limitar-login`.
+
+### Añadido
+- `POST /api/auth/token/` limita los intentos (correctos o no) con dos contadores:
+  | Contador | Límite por defecto | Variable | Frena a… |
+  |---|---|---|---|
+  | Por **nombre de usuario** (sin distinguir mayúsculas ni espacios) | 10 por hora | `LOGIN_RATE_USUARIO` | quien prueba contraseñas contra una cuenta, aunque cambie de IP |
+  | Por **IP** | 20 por minuto | `LOGIN_RATE_IP` | quien prueba muchos usuarios desde el mismo equipo |
+- Al superarlo: `429 {"detail": "Demasiados intentos de inicio de sesión. Inténtalo de nuevo en N segundos."}`
+  y la cabecera `Retry-After`. Mientras dura el bloqueo, ni la contraseña correcta entra.
+- `apps/cuentas/throttles.py`, `LoginView` en `apps/cuentas/views.py`, 8 tests en `LimiteLoginTest`.
+- Variable `NUM_PROXIES` (vacía por defecto): cómo leer la IP real detrás de proxies.
+
+### Limitaciones conocidas
+- Los contadores viven en la memoria de cada proceso de gunicorn (`WEB_CONCURRENCY=2`): el límite real puede
+  llegar al doble, y se reinician cuando Render duerme el servicio. Si hace falta precisión: caché en base de
+  datos (`DatabaseCache` + `createcachetable` en el build).
+- Un atacante puede bloquear temporalmente la cuenta de otra persona fallando a propósito (máx. 1 hora).
+- Con `NUM_PROXIES` vacío, el límite por IP se puede esquivar variando `X-Forwarded-For`; el límite por
+  usuario no. Configurarlo solo tras comprobar cómo envía Render la IP.
+- `/admin/login/` no tiene este límite (es el login de Django, no el de la API).
+
+### Qué hacer al actualizar
+| Quién | Qué hacer |
+|---|---|
+| **Despliegue** | Nada: sin migraciones ni variables obligatorias |
+| **Frontend** | Manejar `429` en el login: mostrar `detail` (ya viene en español) y no reintentar solo |
+
+---
+
 ## Despliegue en producción — 2026-12-06
 
 - **API:** https://nutricion-backend-xq3n.onrender.com (Render, plan free, Blueprint `nutriconsulta`, rama `main`).
@@ -169,7 +201,7 @@ despliegue en Render).
 - **HSTS:** `SECURE_HSTS_SECONDS=0` (`security.W004`). Subirlo cuando HTTPS sea estable.
 - **Catálogo público:** `/api/alimentos/` y `/api/grupos/` siguen accesibles sin login para no romper
   el frontend en producción. Cuando el frontend envíe el token, cambiar sus permisos a `IsAuthenticated`.
-- **Límite de intentos de login:** `/api/auth/token/` no limita intentos fallidos (fuerza bruta).
+- ~~**Límite de intentos de login**~~: hecho en la rama `feature/limitar-login` (ver arriba).
   Añadir `ScopedRateThrottle` o similar antes de abrirlo en producción.
 - El mensaje de login fallido de simplejwt llega en inglés (`No active account found…`).
 - `apps/alimentos` no tiene migraciones en el código y `makemigrations --check` propone crear una
