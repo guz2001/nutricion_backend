@@ -175,13 +175,37 @@ responde "no existe".
 
 ---
 
-## Lo que viene
+## Extra: búsqueda sin tildes
 
-### Fase 4: Mudanza a producción (Render + Neon)
-- Preparar el backend para vivir en **Render** (el "local comercial" en internet) conectado a
-  Neon (el archivador).
-- Ajustes para servir el panel de administración, usar el **portero de Neon** (*pooler*) que
-  reparte las conexiones, y documentar cómo actualizar.
+Antes, si buscabas "maria", no aparecía "María". Ahora la búsqueda de pacientes es como una
+**recepcionista que entiende lo que quisiste decir**: le da igual si escribes con o sin tilde, en
+mayúsculas o minúsculas. Por dentro, PostgreSQL "quita las tildes" a los dos lados antes de comparar
+(extensión `unaccent`).
+
+---
+
+## Fase 4: La mudanza a producción (Render + Neon) ✅
+
+| Qué se hizo | Analogía |
+|---|---|
+| `render.yaml` describe el servicio | Los **planos del local**: Render los lee y monta el local solo |
+| **gunicorn** reemplaza a `runserver` | Cambiar al **recepcionista en prácticas** por uno **de planta**, que atiende a varias personas a la vez |
+| **WhiteNoise** sirve el CSS del admin | El local trae su **propia vitrina de folletos**: no hace falta contratar a otra empresa para repartirlos |
+| `DATABASE_URL` en una sola línea | La **dirección completa del archivador** escrita en un sobre, en vez de en cinco papelitos |
+| El **pooler** de Neon (`-pooler`) | Un **portero** que reparte los turnos de acceso al archivador. Como cambia de ventanilla en cada turno, se desactivan los "cursores del servidor" (es como no dejar una carpeta abierta en una ventanilla para seguir leyéndola en el siguiente turno) |
+| La **Estrategia A** en `production` | El cambio de talonario de carnés que ya se había hecho en la fotocopia (`dev`) se repitió en el **archivador original**. Antes se comprobó que nadie tuviera carné |
+
+### El día de la mudanza (2026-12-06)
+- **API:** https://nutricion-backend-xq3n.onrender.com
+- **Web:** https://nutriconsulta-zeta.vercel.app
+- **Primer intento fallido:** la dirección del frontend se escribió con una **barra al final**
+  (`…vercel.app/`). Es como poner en la **lista de invitados** "Juan Pérez." con un punto: el portero no
+  la reconocía y no abrió el local. Se corrigió, y el backend ahora **limpia solo** esos errores de escritura.
+- **Sorpresa:** el frontend todavía apuntaba a un **local antiguo** (otro servicio de Render de septiembre).
+  Ahora apunta al nuevo. El viejo hay que **cerrarlo** (suspenderlo).
+
+> 💤 En el plan gratuito, el local **cierra si nadie entra en 15 minutos**. El primer cliente que llega
+> espera unos 50 segundos mientras se encienden las luces.
 
 ---
 
@@ -192,8 +216,9 @@ responde "no existe".
 | Cerrar el catálogo con login | Poner torniquete en la puerta del catálogo cuando el frontend use pulseras |
 | Limitar intentos de login | Que la taquilla bloquee a quien prueba 50 contraseñas seguidas |
 | Mensaje de login fallido en inglés | Traducir un letrero |
-| Tabla `alimentos_guardados` y registros viejos | Decidir si se vacía el cajón olvidado |
-| Aplicar la "Estrategia A" en `production` antes de desplegar | Repetir en el archivador original el cambio de talonario que ya se hizo en la fotocopia |
+| Tabla `alimentos_guardados` (1 fila en producción) | Decidir qué hacer con el cajón olvidado, ahora que se sabe que el local antiguo guardó algo ahí |
+| Suspender el backend antiguo (`…-6lyz.onrender.com`) | Cerrar el local viejo para que nadie entre por error |
+| Crear el administrador de producción | Nombrar al **jefe de recepción** del local nuevo |
 
 ---
 
