@@ -29,7 +29,12 @@ INSTALLED_APPS = [
     'corsheaders',
     'django_filters',
     'apps.alimentos',
+    'apps.cuentas',
 ]
+
+# Modelo de usuario propio (la nutricionista). Debe existir antes de la primera
+# migración de admin/auth; ver la Fase 1 en CHANGELOG.md.
+AUTH_USER_MODEL = 'cuentas.Usuario'
 
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',

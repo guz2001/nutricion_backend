@@ -5,6 +5,52 @@ Las referencias `#N` apuntan a los hallazgos de [`docs/ANALISIS_ERRORES_LOGICOS.
 
 ---
 
+## [Sin publicar] — Usuarios y pacientes
+
+Rama: `feature/usuarios-pacientes`.
+
+### ⚠️ Cambios incompatibles: qué hacer al actualizar
+
+| Quién | Qué cambia | Qué hacer |
+|---|---|---|
+| **Base de datos** | `AUTH_USER_MODEL = 'cuentas.Usuario'`. La tabla de usuarios pasa de `auth_user` a `cuentas_usuario` | En **cada** base (rama Neon) donde se despliegue, aplicar la "Estrategia A" de abajo **antes** de `migrate`. Solo es válido si `auth_user` está vacía |
+| **Desarrolladores** | Para correr los tests contra Neon, `DB_HOST` debe ser la conexión **directa** (sin `-pooler`) | Quitar `-pooler` del host en el `.env` local |
+
+#### Estrategia A: reinicio limpio de las tablas de usuario
+
+Se usó porque `auth_user`, `django_admin_log` y `django_session` estaban vacías
+(diagnóstico del 2026-12-05). `alimentos`, `grupos_alimentos` y `alimentos_guardados` no se tocan.
+
+```sql
+BEGIN;
+DROP TABLE django_admin_log;
+DROP TABLE auth_user_groups;
+DROP TABLE auth_user_user_permissions;
+DROP TABLE auth_user;
+DELETE FROM django_migrations WHERE app = 'admin';
+COMMIT;
+-- después: python manage.py migrate
+```
+
+Sin el `DELETE` de `django_migrations`, `migrate` falla con `InconsistentMigrationHistory`:
+`admin.0001` figuraría aplicada antes que su nueva dependencia `cuentas.0001`.
+
+Estado: ✅ aplicada en la rama Neon `dev`. ⏳ Pendiente en `production`.
+
+### Añadido
+- **Fase 1:** app `apps/cuentas` con `Usuario(AbstractUser)`, registrado en el admin con `UserAdmin`.
+  Las cuentas de nutricionistas se crean solo desde `/admin/` (no hay registro público).
+- `Alimento` y `GrupoAlimento` en el admin, **solo lectura** (sin añadir, cambiar ni borrar).
+- `apps/cuentas/tests.py`: usuario propio, hash de contraseña, admin y catálogo de solo lectura.
+
+### Pendiente
+- `alimentos_guardados` (0 filas) y su registro `alimentos.0001` en `django_migrations` son restos de
+  un modelo `AlimentoGuardado` que ya no existe en el código. Decidir si se eliminan.
+- `django_content_type` conserva la fila `auth.user` y sus permisos, que ya no se usan. Son inofensivos.
+  Se pueden limpiar con `python manage.py remove_stale_contenttypes` (borra filas: requiere confirmación).
+
+---
+
 ## [Sin publicar] — 2026-12-03
 
 Corrección de los errores lógicos detectados en el análisis del backend.
