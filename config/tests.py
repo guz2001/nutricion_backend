@@ -10,7 +10,9 @@ import sys
 from django.conf import settings
 from django.test import SimpleTestCase
 
-from config.settings.limpieza import limpiar_hosts, limpiar_origenes
+from django.core.exceptions import ImproperlyConfigured
+
+from config.settings.limpieza import limpiar_hosts, limpiar_origenes, limpiar_regex_origenes
 
 
 class LimpiezaTest(SimpleTestCase):
@@ -20,6 +22,15 @@ class LimpiezaTest(SimpleTestCase):
             limpiar_origenes([' https://a.vercel.app/ ', 'https://b.app', '', 'https://a.vercel.app']),
             ['https://a.vercel.app', 'https://b.app'],
         )
+
+    def test_regex_de_origenes_se_anclan_y_validan(self):
+        regex = limpiar_regex_origenes([r' https://app-[a-z0-9-]+-equipo\.vercel\.app ', '', r'^https://x\.app$'])
+        self.assertEqual(regex, [r'^https://app-[a-z0-9-]+-equipo\.vercel\.app$', r'^https://x\.app$'])
+        import re
+        self.assertTrue(re.match(regex[0], 'https://app-git-rama-equipo.vercel.app'))
+        self.assertFalse(re.match(regex[0], 'https://app-x-equipo.vercel.app.malicioso.com'))  # gracias al $
+        with self.assertRaises(ImproperlyConfigured):
+            limpiar_regex_origenes(['https://(sin-cerrar'])
 
     def test_hosts_aceptan_url_completa_por_error(self):
         self.assertEqual(

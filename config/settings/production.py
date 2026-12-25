@@ -7,7 +7,7 @@ Todo lo que depende del despliegue se lee del entorno (.env o variables del serv
 from decouple import Csv, config
 
 from .base import *  # noqa: F401,F403
-from .limpieza import limpiar_hosts, limpiar_origenes
+from .limpieza import limpiar_hosts, limpiar_origenes, limpiar_regex_origenes
 
 DEBUG = False
 
@@ -31,6 +31,12 @@ STORAGES = {
 # Orígenes del frontend que pueden consumir la API: "https://midominio.com"
 # limpiar_origenes quita la "/" final, que hace fallar el arranque (corsheaders.E014).
 CORS_ALLOWED_ORIGINS = limpiar_origenes(config('CORS_ALLOWED_ORIGINS', cast=Csv()))
+# Opcional: orígenes por expresión regular, p. ej. las preview de Vercel, cuya URL
+# cambia en cada despliegue: ^https://miapp-[a-z0-9-]+-mi-equipo\.vercel\.app$
+# Vacío (por defecto) = solo los orígenes exactos de arriba.
+# Se separa por comas a mano: Csv() usa shlex, que se come las barras invertidas
+# y convertiría "\.vercel" en ".vercel" (el punto aceptaría cualquier carácter).
+CORS_ALLOWED_ORIGIN_REGEXES = limpiar_regex_origenes(config('CORS_ALLOWED_ORIGIN_REGEXES', default='').split(','))
 
 # --- HTTPS ---
 # Si hay un proxy inverso (nginx, ngrok, balanceador) que termina TLS, debe enviar
