@@ -56,6 +56,7 @@ Copia `.env.example` a `.env` y complétalo. Cada variable está explicada ahí.
 | `CONN_MAX_AGE` | Segundos que se reutiliza una conexión (`0` en local, `60` en producción) |
 | `ALLOWED_HOSTS` | *(producción)* dominios propios, separados por coma. En Render el `*.onrender.com` se añade solo |
 | `CORS_ALLOWED_ORIGINS` | *(producción)* URLs del frontend, separadas por coma |
+| `CORS_ALLOWED_ORIGIN_REGEXES` | *(producción, opcional)* orígenes por expresión regular, p. ej. las preview de Vercel: `^https://nutriconsulta-[a-z0-9-]+-guz2001s-projects\.vercel\.app$`. Se anclan con `^…$` solos |
 | `SECURE_SSL_REDIRECT`, `SECURE_HSTS_SECONDS` | *(producción)* ajustes de HTTPS |
 
 - `DEBUG` **no** es una variable del `.env`: depende del módulo de settings.

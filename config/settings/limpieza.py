@@ -8,7 +8,10 @@ Errores reales que corrigen (despliegue del 2026-12-06):
   el nombre del dominio, así que esa entrada nunca coincide.
 """
 
+import re
 from urllib.parse import urlsplit
+
+from django.core.exceptions import ImproperlyConfigured
 
 
 def limpiar_origenes(valores):
@@ -32,3 +35,28 @@ def limpiar_hosts(valores):
         if valor and valor not in limpios:
             limpios.append(valor)
     return limpios
+
+
+def limpiar_regex_origenes(valores):
+    """
+    Expresiones regulares de orígenes CORS (CORS_ALLOWED_ORIGIN_REGEXES).
+    Las ancla con ^...$ si faltan: sin anclas, 'vercel\\.app' también aceptaría
+    'https://vercel.app.sitio-malicioso.com'. Una expresión inválida aborta el
+    arranque con un mensaje claro en vez de fallar en cada petición.
+    """
+    limpias = []
+    for valor in valores:
+        valor = valor.strip()
+        if not valor:
+            continue
+        if not valor.startswith('^'):
+            valor = '^' + valor
+        if not valor.endswith('$'):
+            valor = valor + '$'
+        try:
+            re.compile(valor)
+        except re.error as error:
+            raise ImproperlyConfigured(f'CORS_ALLOWED_ORIGIN_REGEXES: expresión inválida {valor!r}: {error}') from error
+        if valor not in limpias:
+            limpias.append(valor)
+    return limpias

@@ -233,7 +233,16 @@ class CrearPacienteTest(BasePacientesTest):
         self.paciente_ana.save()
         r = self.client.post(PACIENTES, datos_paciente(numero_documento='900'), format='json')
         self.assertEqual(r.status_code, 400)
-        self.assertIn('inactivo', str(r.json()['numero_documento']))
+        cuerpo = r.json()
+        self.assertIn('inactivo', str(cuerpo['numero_documento']))
+        self.assertNotIn('PATCH', str(cuerpo['numero_documento']))  # texto para la nutricionista, no técnico
+        # El id va aparte (DRF lo devuelve como lista de textos) para ofrecer "Reactivar"
+        self.assertEqual(cuerpo['paciente_inactivo'], [str(self.paciente_ana.id)])
+
+    def test_duplicado_de_paciente_activo_no_incluye_paciente_inactivo(self):
+        r = self.client.post(PACIENTES, datos_paciente(numero_documento='900'), format='json')
+        self.assertEqual(r.status_code, 400)
+        self.assertNotIn('paciente_inactivo', r.json())
 
     def test_editar_sin_cambiar_documento_no_choca_consigo_mismo(self):
         r = self.client.patch(url_paciente(self.paciente_ana.id), {'numero_documento': '900'}, format='json')

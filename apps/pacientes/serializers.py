@@ -75,11 +75,14 @@ class PacienteSerializer(serializers.ModelSerializer):
             duplicado = duplicado.exclude(pk=instancia.pk)
         existente = duplicado.first()
         if existente:
-            mensaje = 'Ya tienes un paciente con ese documento.'
-            if not existente.activo:
-                mensaje = (f'Ya tienes un paciente con ese documento, pero está inactivo '
-                           f'(id {existente.id}). Reactívalo con PATCH {{"activo": true}}.')
-            raise serializers.ValidationError({'numero_documento': mensaje})
+            if existente.activo:
+                raise serializers.ValidationError({'numero_documento': 'Ya tienes un paciente con ese documento.'})
+            # Inactivo (archivado): el id va en un campo aparte para que el frontend
+            # ofrezca "Reactivar" (PATCH {"activo": true}) sin interpretar el texto.
+            raise serializers.ValidationError({
+                'numero_documento': 'Ya tienes un paciente archivado (inactivo) con ese documento. Puedes reactivarlo.',
+                'paciente_inactivo': existente.id,
+            })
         return attrs
 
     # Si dos peticiones simultáneas pasan la validación, la restricción de la BD
