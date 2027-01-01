@@ -65,8 +65,9 @@ Copia `.env.example` a `.env` y complétalo. Cada variable está explicada ahí.
   y el pooler deja sesiones abiertas que lo impiden. Con un host `-pooler`, Django desactiva solo
   los cursores del lado del servidor (`DISABLE_SERVER_SIDE_CURSORS`), que PgBouncer no soporta.
 
-Después ejecuta `python manage.py migrate`. Crea las tablas de Django, de usuarios (`cuentas_usuario`),
-de tokens (`token_blacklist_*`) y de pacientes (`pacientes_*`). Las tablas `alimentos` y
+Después ejecuta `python manage.py migrate` y `python manage.py createcachetable`. Crean las tablas de
+Django, de usuarios (`cuentas_usuario`), de tokens (`token_blacklist_*`), de pacientes (`pacientes_*`) y
+la caché del límite de login (`django_cache`). Las tablas `alimentos` y
 `grupos_alimentos` ya existen y Django no las toca (`managed=False`).
 
 > ⚠️ **Base de datos que ya tenía `auth_user`** (anterior al usuario propio): antes de `migrate`
@@ -173,7 +174,7 @@ El archivo [`render.yaml`](render.yaml) describe el servicio (plan free, región
 3. Completar las variables que pide el dashboard:
    - `DATABASE_URL`: Neon → **Connect** → rama `production` → **Pooled connection** (host con `-pooler`).
    - `CORS_ALLOWED_ORIGINS`: la URL del frontend en Vercel, sin barra final.
-4. El build ejecuta `pip install`, `collectstatic` y `migrate`. El arranque es `gunicorn config.wsgi:application`.
+4. El build ejecuta `pip install`, `collectstatic`, `migrate` y `createcachetable`. El arranque es `gunicorn config.wsgi:application`.
 5. Crear el administrador desde la **Shell** del servicio en Render: `python manage.py createsuperuser`
    (en el plan free no hay Shell: crearlo en local apuntando `DATABASE_URL` a la rama `production`).
 

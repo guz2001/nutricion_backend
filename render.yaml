@@ -15,7 +15,8 @@ services:
     region: virginia          # Neon está en AWS us-east-1 (Virginia): menos latencia
     branch: main
     # migrate va en el build porque preDeployCommand solo existe en planes de pago.
-    buildCommand: pip install -r requirements.txt && python manage.py collectstatic --noinput && python manage.py migrate
+    # createcachetable: tabla django_cache del límite de login (no hace nada si ya existe).
+    buildCommand: pip install -r requirements.txt && python manage.py collectstatic --noinput && python manage.py migrate && python manage.py createcachetable
     # gunicorn escucha en 0.0.0.0:$PORT (Render define PORT).
     startCommand: gunicorn config.wsgi:application
     envVars:

@@ -8,9 +8,10 @@ Dos contadores independientes; basta con que uno se llene para responder 429:
 Los límites se configuran en REST_FRAMEWORK['DEFAULT_THROTTLE_RATES'] (scopes
 'login_ip' y 'login_usuario'). Cuentan todos los intentos, correctos o no.
 
-Los contadores viven en la caché de Django. Con la caché por defecto (memoria local)
-cada proceso de gunicorn lleva su propia cuenta: con WEB_CONCURRENCY=2 el límite real
-puede llegar al doble. Sigue frenando un ataque de fuerza bruta.
+Los contadores viven en la caché de Django, que está en la base de datos (CACHES en
+config/settings/base.py): todos los procesos de gunicorn comparten la misma cuenta.
+Dos peticiones exactamente simultáneas pueden contarse como una (leer y escribir no es
+atómico); es un margen de uno o dos intentos, no el doble.
 """
 
 import hashlib

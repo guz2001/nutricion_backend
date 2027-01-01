@@ -252,6 +252,18 @@ class LimiteLoginTest(TestCase):
         self.assertEqual(r.status_code, 429)
         self.assertIn('retry-after', r['Access-Control-Expose-Headers'].lower())
 
+    def test_los_contadores_se_guardan_en_la_base_de_datos(self):
+        # Compartidos por todos los procesos de gunicorn (antes: memoria de cada proceso).
+        from django.core.cache import caches
+        from django.db import connection
+        self.assertEqual(caches['default'].__class__.__name__, 'DatabaseCache')
+        self.login('ana')
+        with connection.cursor() as c:
+            c.execute('SELECT cache_key FROM django_cache')
+            claves = [fila[0] for fila in c.fetchall()]
+        self.assertTrue(any('throttle_login_usuario' in k for k in claves), claves)
+        self.assertTrue(any('throttle_login_ip' in k for k in claves), claves)
+
     def test_otros_endpoints_no_tienen_este_limite(self):
         for _ in range(10):
             self.assertEqual(self.client.get('/api/grupos/').status_code, 200)
