@@ -5,6 +5,26 @@ Las referencias `#N` apuntan a los hallazgos de [`docs/ANALISIS_ERRORES_LOGICOS.
 
 ---
 
+## [Sin publicar] — Límite de login con cuenta compartida
+
+Rama: `feature/limite-login-compartido`.
+
+### Corregido
+- En producción el límite de login llegaba al doble y era irregular: tras un `429` el intento siguiente
+  podía dar `401`. Causa: la caché estaba en la memoria de cada proceso de gunicorn (hay 2) y cada uno
+  contaba por su lado. Medido el 2026-12-06: el `429` llegó en el intento 20 en vez del 11.
+- Ahora la caché está en la base de datos (`DatabaseCache`, tabla `django_cache`): una sola cuenta para
+  todos los procesos, que además sobrevive cuando Render duerme el servicio.
+
+### Qué hacer al actualizar
+| Quién | Qué hacer |
+|---|---|
+| **Despliegue** | Nada: el build de `render.yaml` ejecuta `createcachetable`. Crea la tabla **nueva** `django_cache`; no toca ni borra nada |
+| **Local** | `python manage.py createcachetable` una vez por base de datos (sin la tabla, el login da error 500) |
+| **Frontend** | Nada |
+
+---
+
 ## [Sin publicar] — Límite de intentos de login
 
 Rama: `feature/limitar-login`.
@@ -22,9 +42,8 @@ Rama: `feature/limitar-login`.
 - Variable `NUM_PROXIES` (vacía por defecto): cómo leer la IP real detrás de proxies.
 
 ### Limitaciones conocidas
-- Los contadores viven en la memoria de cada proceso de gunicorn (`WEB_CONCURRENCY=2`): el límite real puede
-  llegar al doble, y se reinician cuando Render duerme el servicio. Si hace falta precisión: caché en base de
-  datos (`DatabaseCache` + `createcachetable` en el build).
+- ~~Los contadores vivían en la memoria de cada proceso de gunicorn~~: corregido con la caché en base de datos
+  (ver "Límite de login con cuenta compartida").
 - Un atacante puede bloquear temporalmente la cuenta de otra persona fallando a propósito (máx. 1 hora).
 - Con `NUM_PROXIES` vacío, el límite por IP se puede esquivar variando `X-Forwarded-For`; el límite por
   usuario no. Configurarlo solo tras comprobar cómo envía Render la IP.

@@ -135,6 +135,17 @@ STORAGES = {
     'staticfiles': {'BACKEND': 'django.contrib.staticfiles.storage.StaticFilesStorage'},
 }
 
+# Caché en la base de datos (tabla django_cache, se crea con `python manage.py createcachetable`).
+# La usa el límite de intentos de login: así los procesos de gunicorn comparten los contadores
+# y no se pierden cuando Render duerme el servicio. Con la caché en memoria, cada proceso
+# llevaba su propia cuenta y el límite real era el doble e irregular.
+CACHES = {
+    'default': {
+        'BACKEND': 'django.core.cache.backends.db.DatabaseCache',
+        'LOCATION': 'django_cache',
+    },
+}
+
 # Campo PK por defecto
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
