@@ -209,16 +209,47 @@ mayúsculas o minúsculas. Por dentro, PostgreSQL "quita las tildes" a los dos l
 
 ---
 
+## Después de la mudanza ✅
+
+### Límite de intentos de login
+La taquilla ahora **bloquea a quien prueba contraseñas seguidas**: 10 intentos por hora para un mismo
+usuario y 20 por minuto desde un mismo equipo. Después responde `429` ("espera un momento") y el
+frontend muestra cuánto falta.
+
+Había un problema: el servidor tiene **dos porteros** (dos procesos) y cada uno apuntaba los intentos en
+**su propia libreta**, así que entraban casi el doble. Ahora los dos apuntan en **la misma pizarra**
+(la tabla `django_cache` de la base de datos). Se comprobó en producción: del intento 11 en adelante, `429`.
+
+### Paciente archivado y vistas previas
+- Si se intenta registrar un documento que ya está en una **carpeta archivada**, el sistema dice cuál es
+  y el frontend puede ofrecer **"Reactivar"**, en vez de dejar abrir una carpeta duplicada.
+- Las **vistas previas** de Vercel (maquetas del local antes de abrirlo) pueden conectarse al backend si
+  se configura la variable `CORS_ALLOWED_ORIGIN_REGEXES`.
+
+### El frontend: la recepción que ve la nutricionista
+Se hizo en su propio repositorio (`intercambios_nutricionales_frontend`):
+- Login, páginas privadas, pacientes, valoraciones y evolución del IMC.
+- Reglas de seguridad del navegador (CSP): una **lista de proveedores autorizados**; lo demás no entra.
+- Una prueba de punta a punta (`npm run test:e2e`): un **cliente de ensayo** recorre el local con un
+  backend simulado, sin tocar datos reales.
+
+### El equipo de agentes
+Tres ayudantes guardados en [`Claude-AGENTES`](https://github.com/guz2001/Claude-AGENTES): un
+**arquitecto** que dibuja los planos, un **desarrollador** que construye y un **inspector** que busca
+fallos e informa al arquitecto.
+
+---
+
 ## Pendientes anotados
 
 | Pendiente | Analogía |
 |---|---|
 | Cerrar el catálogo con login | Poner torniquete en la puerta del catálogo cuando el frontend use pulseras |
-| Limitar intentos de login | Que la taquilla bloquee a quien prueba 50 contraseñas seguidas |
+| Limitar intentos en `/admin/login/` | La puerta de la oficina todavía no tiene el bloqueo de la taquilla |
 | Mensaje de login fallido en inglés | Traducir un letrero |
-| Tabla `alimentos_guardados` (1 fila en producción) | Decidir qué hacer con el cajón olvidado, ahora que se sabe que el local antiguo guardó algo ahí |
-| Suspender el backend antiguo (`…-6lyz.onrender.com`) | Cerrar el local viejo para que nadie entre por error |
-| Crear el administrador de producción | Nombrar al **jefe de recepción** del local nuevo |
+| Tabla `alimentos_guardados` (1 fila en producción) | Decidir qué hacer con el cajón olvidado |
+| Borrar del todo el backend antiguo (hoy solo suspendido) | Desmontar el local viejo, que ya está cerrado |
+| Avisos de `npm audit` en el frontend | Revisar repuestos con aviso del fabricante |
 
 ---
 
