@@ -5,7 +5,27 @@ Las referencias `#N` apuntan a los hallazgos de [`docs/ANALISIS_ERRORES_LOGICOS.
 
 ---
 
-## [Sin publicar] — Límite de login con cuenta compartida
+## Estado del proyecto — 2027-01-01
+
+**En producción** (backend en Render, frontend en Vercel, base Neon `production`): usuarios propios, login JWT,
+pacientes aislados por nutricionista, valoraciones con IMC, búsqueda sin tildes, límite de intentos de login con
+cuenta compartida, y `paciente_inactivo` para documentos de pacientes archivados (PR #9, que además añade la
+variable opcional `CORS_ALLOWED_ORIGIN_REGEXES`). Backend fusionado hasta el PR #10.
+
+Las entradas de abajo que decían "Sin publicar" ya están desplegadas, salvo la del 2026-12-03, que no se revisó.
+
+**Pendiente**
+- Límite de intentos en `/admin/login/`.
+- Cerrar el catálogo con login.
+- Fila en `alimentos_guardados` y borrado definitivo del backend antiguo (hoy suspendido).
+- Avisos de `npm audit` en el frontend (rama `chore/avisos-seguridad-npm` sin fusionar).
+
+**Herramientas:** agentes arquitecto, desarrollador y tester en
+[`Claude-AGENTES`](https://github.com/guz2001/Claude-AGENTES).
+
+---
+
+## [Publicado] — Límite de login con cuenta compartida
 
 Rama: `feature/limite-login-compartido`.
 
@@ -25,7 +45,7 @@ Rama: `feature/limite-login-compartido`.
 
 ---
 
-## [Sin publicar] — Límite de intentos de login
+## [Publicado] — Límite de intentos de login
 
 Rama: `feature/limitar-login`.
 
@@ -90,7 +110,7 @@ Rama: `feature/limitar-login`.
 
 ---
 
-## [Sin publicar] — Búsqueda de pacientes sin tildes
+## [Publicado] — Búsqueda de pacientes sin tildes
 
 Rama: `feature/busqueda-sin-tildes` (sale de `feature/usuarios-pacientes`).
 
@@ -116,7 +136,7 @@ nutricionista. Si algún día hay decenas de miles, crear un índice de expresi�
 
 ---
 
-## [Sin publicar] — Usuarios y pacientes
+## [Publicado] — Usuarios y pacientes
 
 Rama: `feature/usuarios-pacientes`.
 
